@@ -34,7 +34,17 @@ var EngineModule = fx.Module("engine",
 		func(s signalusecase.SignalUseCase) engine.SignalUseCase { return s },
 		func(a *accountusecase.AccountUseCase) engine.AccountReader { return a },
 	),
+	// Account-wide circuit breaker (RISK.*) on the real engine; the dryrun
+	// engine gets the same limits in NewDryRunEngine.
+	fx.Decorate(func(e *engine.Engine, cfg *configuration.Configuration) *engine.Engine {
+		e.Risk = riskLimits(cfg)
+		return e
+	}),
 )
+
+func riskLimits(cfg *configuration.Configuration) engine.RiskLimits {
+	return engine.RiskLimits{MaxAccountDailyLossUSD: cfg.Risk.MaxAccountDailyLossUSD}
+}
 
 // DryRunEngine is the worker's simulated execution stack for effective
 // dryrun cycles. Exchange and Stops are exposed for tests (clock control).
@@ -91,6 +101,7 @@ func NewDryRunEngine(p DryRunEngineParams) DryRunEngine {
 
 	eng := engine.NewEngine(dryEx, p.Indicators, signalUC, p.Account, p.Notifier, p.Cache, p.Metrics)
 	eng.PreCycle = stops
+	eng.Risk = riskLimits(p.Config)
 
 	return DryRunEngine{Engine: eng, Exchange: dryEx, Stops: stops, SignalUC: signalUC}
 }

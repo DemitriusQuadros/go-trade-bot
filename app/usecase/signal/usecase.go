@@ -836,6 +836,35 @@ func (s SignalUseCase) RealizedPnL(strategyID uint, from, to time.Time) (float64
 	return total, nil
 }
 
+// closedByModeLister is implemented by the concrete signal repository. It is
+// an optional capability (not part of SignalRepository) so existing mocks and
+// the in-memory backtest repository keep compiling; without it the account
+// circuit breaker reports an error instead of silently passing.
+type closedByModeLister interface {
+	ListClosedBetweenByMode(ctx context.Context, mode string, from, to time.Time) ([]entities.Signal, error)
+}
+
+// AccountRealizedPnL sums the net profit (Order.Profit, fees included) of ALL
+// strategies' signals opened under mode and closed in [from, to). Backs the
+// engine's account-wide circuit breaker.
+func (s SignalUseCase) AccountRealizedPnL(mode string, from, to time.Time) (float64, error) {
+	lister, ok := s.Repository.(closedByModeLister)
+	if !ok {
+		return 0, fmt.Errorf("signal repository cannot aggregate realized PnL by mode")
+	}
+	closed, err := lister.ListClosedBetweenByMode(context.Background(), mode, from, to)
+	if err != nil {
+		return 0, err
+	}
+	var total float64
+	for _, sig := range closed {
+		for _, o := range sig.Orders {
+			total += float64(o.Profit)
+		}
+	}
+	return total, nil
+}
+
 func (s SignalUseCase) GetOpenSignal(symbol string, strategyId uint) (entities.Signal, error) {
 	openSignal, err := s.Repository.GetOpenSignals(symbol, strategyId)
 	if err != nil {
