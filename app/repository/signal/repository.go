@@ -159,6 +159,19 @@ func (r SignalRepository) ListClosedBetween(ctx context.Context, strategyID uint
 	return signals, err
 }
 
+// ListClosedBetweenByMode is ListClosedBetween across ALL strategies, limited
+// to signals opened under the given effective mode ("live", "paper",
+// "dryrun"). Backs the engine's account-wide circuit breaker.
+func (r SignalRepository) ListClosedBetweenByMode(ctx context.Context, mode string, from, to time.Time) ([]entities.Signal, error) {
+	var signals []entities.Signal
+	err := r.db.WithContext(ctx).
+		Preload("Orders").
+		Where("mode = ? AND status = ? AND updated_at >= ? AND updated_at < ?", mode, entities.Closed, from, to).
+		Order("updated_at ASC, id ASC").
+		Find(&signals).Error
+	return signals, err
+}
+
 // LastOpenedAt returns when strategyID's most recent signal was opened, or
 // nil if it has none (C-01 §2.2 no_signal sweeper).
 func (r SignalRepository) LastOpenedAt(ctx context.Context, strategyID uint) (*time.Time, error) {

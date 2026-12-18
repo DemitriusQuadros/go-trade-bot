@@ -31,9 +31,14 @@ TESTNET: false
 
 # Simulated fills for dryrun strategies.
 DRY_RUN:
-  SLIPPAGE_PCT: 0.05   # % applied to market fills and simulated stops (default 0.05)
+  SLIPPAGE_PCT: 0.05   # % applied to market fills and simulated stops (default 0.05 when unset)
   FEE_PCT: 0.075       # % fee per fill (median crypto rate: 0.075% Binance BNB rate)
   FILL_DELAY: 50ms     # simulated execution latency
+
+# Account-wide circuit breaker, enforced by the engine across every strategy of
+# the same mode (scripts cannot bypass it). 0 = disabled.
+RISK:
+  MAX_ACCOUNT_DAILY_LOSS_USD: 0   # block new entries for all strategies once the day's realized loss reaches this (UTC day)
 
 # Outbound trade-event webhook (optional; empty = disabled).
 WEBHOOK_URL: ""
