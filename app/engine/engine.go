@@ -80,6 +80,10 @@ type Engine struct {
 	// stop-loss evaluator); every other engine leaves it nil, so Run is
 	// unchanged for them.
 	PreCycle CycleHook
+
+	// Risk holds the account-wide protections (circuit breaker). The zero
+	// value disables them, so backtest/optimize engines are unaffected.
+	Risk RiskLimits
 }
 
 func NewEngine(
@@ -154,6 +158,15 @@ func (e *Engine) Run(ctx context.Context, strategy strategies.Strategy, dbStrate
 		halted, haltErr := e.dailyLossHalted(strategy, dbStrategy, symbol, mode, strategyCtx)
 		if haltErr != nil {
 			err = haltErr
+		}
+		if !halted {
+			// Account-wide circuit breaker: same effect as the per-strategy
+			// limit but summed across every strategy of this mode.
+			accHalted, accErr := e.accountLossHalted(strategy, dbStrategy, symbol, mode, strategyCtx)
+			if accErr != nil {
+				err = accErr
+			}
+			halted = accHalted
 		}
 		if halted {
 			// R-01: no new entries today. Hooks that only decide entries are

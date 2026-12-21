@@ -240,7 +240,14 @@ Clean architecture — dependencies flow inward: `handler → usecase → reposi
   `<= -limit` a flat strategy skips its entry hooks until the next UTC reset. Stateless (no halted flag stored), realized
   only, exits never blocked, checked between trades (a trade can overshoot the limit). One notification per strategy
   per UTC day, a `daily_loss_halt` trace entry, and a failed PnL read blocks entries and errors the cycle (fail closed).
-  Not done: account-wide limit, percent limit, close-positions flag, a `halted_daily_limit` status in the API/UI.
+  **Account-wide circuit breaker** (`app/engine/accountrisk.go`, config `RISK.MAX_ACCOUNT_DAILY_LOSS_USD`, 0 = off): same
+  stateless/fail-closed logic, but the realized PnL is summed over ALL strategies opened under the same effective mode
+  (`SignalUseCase.AccountRealizedPnL` -> `SignalRepository.ListClosedBetweenByMode`, an optional capability: a limit set on an
+  engine whose use case lacks it blocks entries rather than passing). Set on the worker's real and dryrun engines only
+  (`cmd/worker/modules/engine.go`); backtest engines leave `Engine.Risk` zero. Trace `account_loss_halt`; one notification per
+  mode per UTC day. Not done: percent limit, drawdown halt, consecutive-loss pause, close-positions flag, a `halted_daily_limit`
+  status in the API/UI, read-only exposure to Lua (`ctx.risk`). `DRY_RUN.SLIPPAGE_PCT` now defaults to 0.05 when unset (it was 0,
+  contradicting `config.example.yml`); an explicit 0 is still honored.
 - **`app/workers/strategy/`** — Asynq client wrapper that enqueues a strategy for its next cycle.
 - **Asynchronous backtests (B-02)** — `BacktestRun` has `Status` (`queued|running|done|failed`, column default
   `done` so pre-existing rows read as finished), `ErrorMessage`, `Timeframe`, `FillPolicyJSON`, `StartedAt`/

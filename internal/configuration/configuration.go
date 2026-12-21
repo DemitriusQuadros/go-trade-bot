@@ -49,6 +49,7 @@ type Configuration struct {
 	// with existing config.yml files that predate this field.
 	InternalBridgeSecret string
 	DryRun               DryRunConfig
+	Risk                 RiskConfig
 	Console              ConsoleConfig
 	Agent                Agent
 	AgentRuntime         AgentRuntime
@@ -154,6 +155,16 @@ type DryRunConfig struct {
 	SlippagePct float64
 	FeePct      float64
 	FillDelay   time.Duration
+}
+
+// RiskConfig holds the platform-wide (account level) protections. They are
+// enforced by the engine across ALL strategies of the same effective mode, so
+// no script can bypass or tune them. Zero disables a limit.
+type RiskConfig struct {
+	// MaxAccountDailyLossUSD: once the realized PnL of every strategy running
+	// in the same mode since 00:00 UTC reaches -limit, no strategy opens new
+	// positions until the next UTC day. Exits are never blocked.
+	MaxAccountDailyLossUSD float64
 }
 
 type Broker struct {
@@ -273,7 +284,17 @@ func NewConfiguration() *Configuration {
 		positionMode = "one_way"
 	}
 
-	dryRunSlippage := viper.GetFloat64("DRY_RUN.SLIPPAGE_PCT")
+	// Slippage defaults to 0.05% (what config.example.yml always documented)
+	// instead of 0: a dry run that fills at the exact ticker is optimistic
+	// and flatters every strategy. An explicit 0 in config is still honored.
+	dryRunSlippage := 0.05
+	if viper.IsSet("DRY_RUN.SLIPPAGE_PCT") {
+		dryRunSlippage = viper.GetFloat64("DRY_RUN.SLIPPAGE_PCT")
+	}
+	maxAccountDailyLossUSD := viper.GetFloat64("RISK.MAX_ACCOUNT_DAILY_LOSS_USD")
+	if maxAccountDailyLossUSD < 0 {
+		maxAccountDailyLossUSD = 0
+	}
 	dryRunFeePct := viper.GetFloat64("DRY_RUN.FEE_PCT")
 	if dryRunFeePct == 0 {
 		dryRunFeePct = 0.1
@@ -370,6 +391,9 @@ func NewConfiguration() *Configuration {
 			SlippagePct: dryRunSlippage,
 			FeePct:      dryRunFeePct,
 			FillDelay:   dryRunFillDelay,
+		},
+		Risk: RiskConfig{
+			MaxAccountDailyLossUSD: maxAccountDailyLossUSD,
 		},
 		Console: ConsoleConfig{
 			MetricsEnabled: consoleMetricsEnabled,
