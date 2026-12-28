@@ -310,10 +310,26 @@ func (u *UseCase) UpdateGateConfig(ctx context.Context, c entities.DeployGateCon
 // lookback >= train + test, finite numbers, known timeframe.
 func ValidateGateConfig(c *entities.DeployGateConfig) error {
 	c.Timeframe = strings.TrimSpace(c.Timeframe)
-	for name, v := range map[string]float64{"min_sharpe_delta": c.MinSharpeDelta, "max_drawdown_ratio": c.MaxDrawdownRatio, "min_profit_factor": c.MinProfitFactor} {
+	for name, v := range map[string]float64{
+		"min_sharpe_delta":   c.MinSharpeDelta,
+		"max_drawdown_ratio": c.MaxDrawdownRatio,
+		"min_profit_factor":  c.MinProfitFactor,
+		"min_psr":            c.MinPSR,
+		"max_margin_mae_pct": c.MaxMarginMAEPct,
+		"min_calmar":         c.MinCalmar,
+	} {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return badRequest("%s must be a finite number", name)
 		}
+	}
+	if c.MinPSR < 0 || c.MinPSR > 1 {
+		return badRequest("min_psr must be between 0 and 1")
+	}
+	if c.MaxMarginMAEPct < 0 {
+		return badRequest("max_margin_mae_pct must be >= 0")
+	}
+	if c.MinCalmar < 0 {
+		return badRequest("min_calmar must be >= 0")
 	}
 	if c.MaxDrawdownRatio <= 0 {
 		return badRequest("max_drawdown_ratio must be > 0")

@@ -72,6 +72,39 @@ const FIELDS: FieldSpec[] = [
     validate: (n) => (n >= 1 ? null : i18nTr('deployGate.errAtLeastOne')),
   },
   {
+    key: 'min_psr',
+    get label() {
+      return i18nTr('deployGate.field.min_psr.label');
+    },
+    get help() {
+      return i18nTr('deployGate.field.min_psr.help');
+    },
+    integer: false,
+    validate: (n) => (n >= 0 && n <= 1 ? null : i18nTr('deployGate.errUnitRange')),
+  },
+  {
+    key: 'max_margin_mae_pct',
+    get label() {
+      return i18nTr('deployGate.field.max_margin_mae_pct.label');
+    },
+    get help() {
+      return i18nTr('deployGate.field.max_margin_mae_pct.help');
+    },
+    integer: false,
+    validate: (n) => (n >= 0 ? null : i18nTr('deployGate.errNonNegative')),
+  },
+  {
+    key: 'min_calmar',
+    get label() {
+      return i18nTr('deployGate.field.min_calmar.label');
+    },
+    get help() {
+      return i18nTr('deployGate.field.min_calmar.help');
+    },
+    integer: false,
+    validate: (n) => (n >= 0 ? null : i18nTr('deployGate.errNonNegative')),
+  },
+  {
     key: 'lookback_months',
     get label() {
       return i18nTr('deployGate.field.lookback_months.label');
@@ -129,6 +162,9 @@ function toForm(c: DeployGateConfig): FormState {
     max_drawdown_ratio: formatDecimal(c.max_drawdown_ratio),
     min_profit_factor: formatDecimal(c.min_profit_factor),
     min_trades: formatDecimal(c.min_trades),
+    min_psr: formatDecimal(c.min_psr ?? 0),
+    max_margin_mae_pct: formatDecimal(c.max_margin_mae_pct ?? 0),
+    min_calmar: formatDecimal(c.min_calmar ?? 0),
     lookback_months: formatDecimal(c.lookback_months),
     train_months: formatDecimal(c.train_months),
     test_months: formatDecimal(c.test_months),

@@ -109,6 +109,9 @@ type gateConfigJSON struct {
 	MaxDrawdownRatio deploygate.JSONFloat `json:"max_drawdown_ratio"`
 	MinTrades        int                  `json:"min_trades"`
 	MinProfitFactor  deploygate.JSONFloat `json:"min_profit_factor"`
+	MinPSR           deploygate.JSONFloat `json:"min_psr,omitempty"`
+	MaxMarginMAEPct  deploygate.JSONFloat `json:"max_margin_mae_pct,omitempty"`
+	MinCalmar        deploygate.JSONFloat `json:"min_calmar,omitempty"`
 	LookbackMonths   int                  `json:"lookback_months"`
 	TrainMonths      int                  `json:"train_months"`
 	TestMonths       int                  `json:"test_months"`
@@ -119,6 +122,8 @@ func toGateConfigJSON(c entities.DeployGateConfig) gateConfigJSON {
 	return gateConfigJSON{
 		MinSharpeDelta: deploygate.JSONFloat(c.MinSharpeDelta), MaxDrawdownRatio: deploygate.JSONFloat(c.MaxDrawdownRatio),
 		MinTrades: c.MinTrades, MinProfitFactor: deploygate.JSONFloat(c.MinProfitFactor),
+		MinPSR: deploygate.JSONFloat(c.MinPSR), MaxMarginMAEPct: deploygate.JSONFloat(c.MaxMarginMAEPct),
+		MinCalmar:      deploygate.JSONFloat(c.MinCalmar),
 		LookbackMonths: c.LookbackMonths, TrainMonths: c.TrainMonths, TestMonths: c.TestMonths, Timeframe: c.Timeframe,
 	}
 }

@@ -182,6 +182,62 @@ export interface DrawdownPoint {
   drawdownPct: number;
 }
 
+export interface AttributionBucket {
+  key: string;
+  trades: number;
+  win_rate_pct: number;
+  avg_pnl: number;
+  net_pnl: number;
+}
+
+export interface MAEMFEStats {
+  avg_mae_pct: number;
+  p95_mae_pct: number;
+  avg_mfe_pct: number;
+  p95_mfe_pct: number;
+  avg_margin_mae_pct: number;
+  worst_margin_mae_pct: number;
+  profit_capture_efficiency_pct: number;
+}
+
+export interface InstitutionalMetrics {
+  closed_max_drawdown_pct: number;
+  mtm_max_drawdown_pct: number;
+  wick_max_drawdown_pct: number;
+  worst_margin_mae_pct: number;
+  max_drawdown_duration_hours: number;
+  ulcer_index: number;
+  calendar_sharpe: number;
+  sortino_ratio: number;
+  calmar_ratio: number;
+  omega_ratio: number;
+  recovery_factor: number;
+  skewness: number;
+  kurtosis: number;
+  tail_ratio: number;
+  var_95_pct: number;
+  cvar_95_pct: number;
+  psr: number;
+  dsr: number;
+  num_trials: number;
+  closed_trades_count: number;
+  open_at_end_count: number;
+  gross_return_pct: number;
+  gross_win_rate_pct: number;
+  gross_expectancy_usd: number;
+  net_expectancy_usd: number;
+  cost_to_edge_ratio: number;
+  benchmark_return_pct: number;
+  benchmark_max_drawdown_pct: number;
+  excess_return_pct: number;
+  beta: number;
+  alpha_annualized_pct: number;
+  information_ratio: number;
+  exit_breakdown?: AttributionBucket[];
+  session_breakdown?: AttributionBucket[];
+  mae_mfe: MAEMFEStats;
+}
+
 export interface BacktestRun {
   id: number;
   strategy_id: number;
@@ -208,6 +264,7 @@ export interface BacktestRun {
   total_fees_paid?: number;
   total_funding_paid?: number;
   liquidations?: number;
+  institutional_metrics?: InstitutionalMetrics;
   trade_log?: Array<{
     entry_time: string;
     exit_time: string;
@@ -221,7 +278,14 @@ export interface BacktestRun {
     leverage?: number;
     initial_margin?: number;
     liquidation_price?: number;
+    entry_fee?: number;
+    exit_fee?: number;
     funding_paid?: number;
+    gross_profit?: number;
+    mae_pct?: number;
+    mfe_pct?: number;
+    margin_mae_pct?: number;
+    margin_mfe_pct?: number;
   }>;
   created_at: string;
 }
@@ -255,6 +319,13 @@ export interface MonteCarloSummary {
   sharpe_distribution: MonteCarloDistributionStats;
   max_drawdown_distribution: MonteCarloDistributionStats;
   total_return_distribution: MonteCarloDistributionStats;
+  bootstrap_return_distribution?: MonteCarloDistributionStats;
+  bootstrap_drawdown_distribution?: MonteCarloDistributionStats;
+  risk_of_ruin_20_pct?: number;
+  risk_of_ruin_30_pct?: number;
+  risk_of_ruin_50_pct?: number;
+  cost_stress_2x_return_pct?: number;
+  cost_stress_2x_profit_factor?: number;
 }
 
 // --- Optimization ----------------------------------------------------------
@@ -1052,6 +1123,9 @@ export interface DeployGateConfig {
   max_drawdown_ratio: number;
   min_trades: number;
   min_profit_factor: number;
+  min_psr?: number;
+  max_margin_mae_pct?: number;
+  min_calmar?: number;
   lookback_months: number;
   train_months: number;
   test_months: number;

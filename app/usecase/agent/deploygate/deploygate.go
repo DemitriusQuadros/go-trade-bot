@@ -16,11 +16,16 @@ import (
 // Metrics is the subset of a walk-forward run's aggregate OOS metrics the
 // gate evaluates.
 type Metrics struct {
-	Sharpe         float64
-	MaxDrawdownPct float64
-	ProfitFactor   float64
-	TotalReturnPct float64
-	Trades         int
+	Sharpe            float64
+	MaxDrawdownPct    float64
+	ProfitFactor      float64
+	TotalReturnPct    float64
+	Trades            int
+	ClosedTrades      int
+	OpenAtEndTrades   int
+	PSR               float64
+	WorstMarginMAEPct float64
+	Calmar            float64
 }
 
 // Thresholds come only from entities.DeployGateConfig.
@@ -29,6 +34,10 @@ type Thresholds struct {
 	MaxDrawdownRatio float64
 	MinProfitFactor  float64
 	MinTrades        int
+	// Optional Phase 1 institutional thresholds (0 = disabled).
+	MinPSR          float64
+	MaxMarginMAEPct float64
+	MinCalmar       float64
 }
 
 // Check is one rule's outcome.
@@ -56,6 +65,9 @@ const (
 	CheckSharpe              = "sharpe"
 	CheckMaxDrawdown         = "max_drawdown"
 	CheckProfitFactor        = "profit_factor"
+	CheckPSR                 = "psr"
+	CheckMaxMarginMAE        = "max_margin_mae"
+	CheckCalmar              = "calmar"
 	CheckFiniteMetrics       = "finite_metrics"
 	CheckInsufficientHistory = "insufficient_history"
 	CheckGateError           = "gate_error"
@@ -70,20 +82,40 @@ const (
 //
 // A baseline with 0 trades is treated as Sharpe 0, max drawdown 0.
 func Evaluate(candidate, baseline Metrics, t Thresholds) GateResult {
-	if baseline.Trades == 0 {
+	// Count only real closed trades when OpenAtEndTrades is reported so
+	// phantom open_at_end holds cannot satisfy MinTrades.
+	candTrades := candidate.Trades
+	if candidate.OpenAtEndTrades > 0 {
+		candTrades = candidate.ClosedTrades
+		if candTrades == 0 && candidate.Trades > candidate.OpenAtEndTrades {
+			candTrades = candidate.Trades - candidate.OpenAtEndTrades
+		}
+	}
+	baseTrades := baseline.Trades
+	if baseline.OpenAtEndTrades > 0 {
+		baseTrades = baseline.ClosedTrades
+		if baseTrades == 0 && baseline.Trades > baseline.OpenAtEndTrades {
+			baseTrades = baseline.Trades - baseline.OpenAtEndTrades
+		}
+	}
+	if baseTrades == 0 {
 		baseline.Sharpe = 0
 		baseline.MaxDrawdownPct = 0
 	}
 
 	var checks []Check
 
+	tradesDetail := fmt.Sprintf("candidate out-of-sample trades %d, need >= %d", candTrades, t.MinTrades)
+	if candidate.OpenAtEndTrades > 0 {
+		tradesDetail = fmt.Sprintf("candidate closed out-of-sample trades %d (%d open_at_end excluded), need >= %d", candTrades, candidate.OpenAtEndTrades, t.MinTrades)
+	}
 	checks = append(checks, Check{
 		Name:      CheckTrades,
-		Passed:    candidate.Trades >= t.MinTrades,
-		Candidate: float64(candidate.Trades),
-		Baseline:  float64(baseline.Trades),
+		Passed:    candTrades >= t.MinTrades,
+		Candidate: float64(candTrades),
+		Baseline:  float64(baseTrades),
 		Threshold: float64(t.MinTrades),
-		Detail:    fmt.Sprintf("candidate out-of-sample trades %d, need >= %d", candidate.Trades, t.MinTrades),
+		Detail:    tradesDetail,
 	})
 
 	sharpeNeed := baseline.Sharpe + t.MinSharpeDelta
@@ -129,6 +161,39 @@ func Evaluate(candidate, baseline Metrics, t Thresholds) GateResult {
 		Threshold: t.MinProfitFactor,
 		Detail:    fmt.Sprintf("candidate profit factor %s, need >= %.4f (+Inf passes)", fmtFloat(candidate.ProfitFactor), t.MinProfitFactor),
 	})
+
+	if t.MinPSR > 0 {
+		checks = append(checks, Check{
+			Name:      CheckPSR,
+			Passed:    candidate.PSR >= t.MinPSR,
+			Candidate: candidate.PSR,
+			Baseline:  baseline.PSR,
+			Threshold: t.MinPSR,
+			Detail:    fmt.Sprintf("candidate Probabilistic Sharpe Ratio %.4f, need >= %.4f", candidate.PSR, t.MinPSR),
+		})
+	}
+
+	if t.MaxMarginMAEPct > 0 {
+		checks = append(checks, Check{
+			Name:      CheckMaxMarginMAE,
+			Passed:    candidate.WorstMarginMAEPct <= t.MaxMarginMAEPct,
+			Candidate: candidate.WorstMarginMAEPct,
+			Baseline:  baseline.WorstMarginMAEPct,
+			Threshold: t.MaxMarginMAEPct,
+			Detail:    fmt.Sprintf("candidate worst leveraged margin MAE %.2f%%, need <= %.2f%%", candidate.WorstMarginMAEPct, t.MaxMarginMAEPct),
+		})
+	}
+
+	if t.MinCalmar > 0 {
+		checks = append(checks, Check{
+			Name:      CheckCalmar,
+			Passed:    candidate.Calmar >= t.MinCalmar,
+			Candidate: candidate.Calmar,
+			Baseline:  baseline.Calmar,
+			Threshold: t.MinCalmar,
+			Detail:    fmt.Sprintf("candidate Calmar ratio %.4f, need >= %.4f", candidate.Calmar, t.MinCalmar),
+		})
+	}
 
 	if nans := nanFields(candidate, baseline, t); len(nans) > 0 {
 		checks = append(checks, Check{

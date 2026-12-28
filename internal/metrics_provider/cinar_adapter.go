@@ -119,18 +119,21 @@ func (a *CinarMetricsAdapter) Compute(trades []TradeLogEntry, startingBalance fl
 	// Sharpe Ratio
 	sharpeRatio := calculateSharpeRatio(equityCurve, periodsPerYear)
 
-	return BacktestMetrics{
-		SharpeRatio:      sharpeRatio,
-		MaxDrawdownPct:   maxDrawdownPct,
-		WinRatePct:       winRatePct,
-		ProfitFactor:     profitFactor,
-		TotalTrades:      len(trades),
-		AvgTradeDuration: avgDuration,
-		TotalReturnPct:   totalReturnPct,
-		EquityCurve:      equityCurve,
-		TotalFundingPaid: totalFundingPaid,
-		Liquidations:     liquidations,
+	res := BacktestMetrics{
+		SharpeRatio:          sharpeRatio,
+		MaxDrawdownPct:       maxDrawdownPct,
+		ClosedMaxDrawdownPct: maxDrawdownPct,
+		WinRatePct:           winRatePct,
+		ProfitFactor:         profitFactor,
+		TotalTrades:          len(trades),
+		AvgTradeDuration:     avgDuration,
+		TotalReturnPct:       totalReturnPct,
+		EquityCurve:          equityCurve,
+		TotalFundingPaid:     totalFundingPaid,
+		Liquidations:         liquidations,
 	}
+	enrichTradeForensics(&res, trades, startingBalance)
+	return res
 }
 
 func calculateSharpeRatio(equityCurve []EquityPoint, periodsPerYear float64) float64 {

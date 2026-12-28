@@ -155,3 +155,46 @@ func TestGateResultJSON_EncodesNonFiniteAsStrings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(b), `"NaN"`)
 }
+
+func TestEvaluate_ExcludesOpenAtEndAndChecksInstitutionalThresholds(t *testing.T) {
+	// 25 total trades, but 10 are open_at_end -> only 15 real closed trades (< 20).
+	c := good()
+	c.Trades = 25
+	c.ClosedTrades = 15
+	c.OpenAtEndTrades = 10
+	r := Evaluate(c, base(), defaults)
+	assert.False(t, r.Passed, "must reject when closed trades excluding open_at_end < MinTrades")
+	assert.Equal(t, CheckTrades, r.Checks[0].Name)
+	assert.False(t, r.Checks[0].Passed)
+
+	// Optional institutional checks: MinPSR, MaxMarginMAEPct, MinCalmar.
+	strict := defaults
+	strict.MinPSR = 0.80
+	strict.MaxMarginMAEPct = 50.0
+	strict.MinCalmar = 0.75
+
+	cand := good()
+	cand.ClosedTrades = 30
+	cand.PSR = 0.60              // fails (< 0.80)
+	cand.WorstMarginMAEPct = 65.0 // fails (> 50%)
+	cand.Calmar = 0.40            // fails (< 0.75)
+
+	res := Evaluate(cand, base(), strict)
+	assert.False(t, res.Passed)
+	byName := map[string]Check{}
+	for _, ch := range res.Checks {
+		byName[ch.Name] = ch
+	}
+	require.Contains(t, byName, CheckPSR)
+	require.Contains(t, byName, CheckMaxMarginMAE)
+	require.Contains(t, byName, CheckCalmar)
+	assert.False(t, byName[CheckPSR].Passed)
+	assert.False(t, byName[CheckMaxMarginMAE].Passed)
+	assert.False(t, byName[CheckCalmar].Passed)
+
+	// Now meet all institutional thresholds -> passes.
+	cand.PSR = 0.92
+	cand.WorstMarginMAEPct = 25.0
+	cand.Calmar = 1.20
+	assert.True(t, Evaluate(cand, base(), strict).Passed)
+}

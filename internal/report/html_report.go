@@ -409,6 +409,52 @@ const reportHTMLTemplate = `<!DOCTYPE html>
 		</div>
 
 		<div class="section">
+			<h2>{{t "institutional_title"}}</h2>
+			<div class="grid" style="margin-bottom:0;">
+				<div class="card">
+					<div class="label">{{t "wick_drawdown"}}</div>
+					<div class="value negative">{{printf "%.2f" .Metrics.WickMaxDrawdownPct}}%</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "worst_margin_mae"}}</div>
+					<div class="value negative">{{printf "%.2f" .Metrics.WorstMarginMAEPct}}%</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "sortino"}}</div>
+					<div class="value">{{printf "%.2f" .Metrics.SortinoRatio}}</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "calmar"}}</div>
+					<div class="value">{{printf "%.2f" .Metrics.CalmarRatio}}</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "cvar_95"}}</div>
+					<div class="value negative">{{printf "%.2f" .Metrics.CVaR95Pct}}%</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "psr_dsr"}}</div>
+					<div class="value">{{printf "%.0f" (mul .Metrics.PSR 100.0)}}% / {{printf "%.0f" (mul .Metrics.DSR 100.0)}}%</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "benchmark_return"}}</div>
+					<div class="value {{if ge .Metrics.BenchmarkReturnPct 0.0}}positive{{else}}negative{{end}}">{{printf "%.2f" .Metrics.BenchmarkReturnPct}}%</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "excess_return"}}</div>
+					<div class="value {{if ge .Metrics.ExcessReturnPct 0.0}}positive{{else}}negative{{end}}">{{printf "%.2f" .Metrics.ExcessReturnPct}}%</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "net_expectancy"}}</div>
+					<div class="value {{if ge .Metrics.NetExpectancyUSD 0.0}}positive{{else}}negative{{end}}">${{printf "%.2f" .Metrics.NetExpectancyUSD}}</div>
+				</div>
+				<div class="card">
+					<div class="label">{{t "total_fees"}}</div>
+					<div class="value negative">${{printf "%.2f" .Metrics.TotalFeesPaid}}</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="section">
 			<h2>{{t "equity_curve"}}</h2>
 			{{.EquitySVG}}
 		</div>
@@ -444,6 +490,62 @@ const reportHTMLTemplate = `<!DOCTYPE html>
 		</div>
 		{{end}}
 
+		{{if .Metrics.ExitBreakdown}}
+		<div class="section">
+			<h2>{{t "exit_breakdown"}}</h2>
+			<table>
+				<thead>
+					<tr>
+						<th>{{t "category"}}</th>
+						<th>{{t "trades"}}</th>
+						<th>{{t "win_rate"}}</th>
+						<th>{{t "avg_pnl_usd"}}</th>
+						<th>{{t "profit_usd"}}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{{range .Metrics.ExitBreakdown}}
+					<tr>
+						<td>{{.Key}}</td>
+						<td>{{.Trades}}</td>
+						<td>{{printf "%.1f" .WinRatePct}}%</td>
+						<td class="{{if ge .AvgPnL 0.0}}positive{{else}}negative{{end}}">{{printf "%.2f" .AvgPnL}}</td>
+						<td class="{{if ge .NetPnL 0.0}}positive{{else}}negative{{end}}">{{printf "%.2f" .NetPnL}}</td>
+					</tr>
+					{{end}}
+				</tbody>
+			</table>
+		</div>
+		{{end}}
+
+		{{if .Metrics.SessionBreakdown}}
+		<div class="section">
+			<h2>{{t "session_breakdown"}}</h2>
+			<table>
+				<thead>
+					<tr>
+						<th>{{t "category"}}</th>
+						<th>{{t "trades"}}</th>
+						<th>{{t "win_rate"}}</th>
+						<th>{{t "avg_pnl_usd"}}</th>
+						<th>{{t "profit_usd"}}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{{range .Metrics.SessionBreakdown}}
+					<tr>
+						<td>{{.Key}}</td>
+						<td>{{.Trades}}</td>
+						<td>{{printf "%.1f" .WinRatePct}}%</td>
+						<td class="{{if ge .AvgPnL 0.0}}positive{{else}}negative{{end}}">{{printf "%.2f" .AvgPnL}}</td>
+						<td class="{{if ge .NetPnL 0.0}}positive{{else}}negative{{end}}">{{printf "%.2f" .NetPnL}}</td>
+					</tr>
+					{{end}}
+				</tbody>
+			</table>
+		</div>
+		{{end}}
+
 		<div class="section">
 			<h2>{{tf "trade_log" (len .Trades)}}</h2>
 			{{if .Trades}}
@@ -456,6 +558,8 @@ const reportHTMLTemplate = `<!DOCTYPE html>
 						<th>{{t "entry_price"}}</th>
 						<th>{{t "exit_price"}}</th>
 						<th>{{t "qty"}}</th>
+						<th>{{t "mae_pct"}}</th>
+						<th>{{t "mfe_pct"}}</th>
 						<th>{{t "profit_usd"}}</th>
 						<th>{{t "reason"}}</th>
 					</tr>
@@ -469,6 +573,8 @@ const reportHTMLTemplate = `<!DOCTYPE html>
 						<td>{{printf "%.2f" $t.EntryPrice}}</td>
 						<td>{{printf "%.2f" $t.ExitPrice}}</td>
 						<td>{{printf "%.4f" $t.Quantity}}</td>
+						<td class="negative">{{printf "%.2f" $t.MAEPct}}%</td>
+						<td class="positive">{{printf "%.2f" $t.MFEPct}}%</td>
 						<td class="{{if ge $t.Profit 0.0}}positive{{else}}negative{{end}}">{{printf "%.2f" $t.Profit}}</td>
 						<td>{{$t.ExitReason}}</td>
 					</tr>

@@ -49,14 +49,35 @@ func NewReplayDriver(
 	}
 }
 
+// ReplayResult bundles the closed/open trade log with the candle-by-candle
+// leverage-aware Mark-to-Market summary recorded during ReplayDriver.RunWithMtM.
+type ReplayResult struct {
+	Trades []metrics_provider.TradeLogEntry
+	MtM    *metrics_provider.MtMSummary
+}
+
 // Run consumes the Feed to exhaustion, calling Engine.Run once per candle.
 func (d *ReplayDriver) Run(ctx context.Context) ([]metrics_provider.TradeLogEntry, error) {
+	res, err := d.RunWithMtM(ctx, 1000.0)
+	return res.Trades, err
+}
+
+// RunWithMtM consumes the Feed to exhaustion while recording bar-by-bar
+// Mark-to-Market equity, intra-bar wick drawdown, benchmark series, and
+// per-trade MAE/MFE (unleveraged and leveraged margin ROE).
+func (d *ReplayDriver) RunWithMtM(ctx context.Context, startingBalance float64) (ReplayResult, error) {
 	var lastCandle exchange.Candle
+	slippagePct := 0.0
+	if d.Exchange != nil {
+		slippagePct = d.Exchange.policy.SlippagePct
+	}
+	tracker := newMtMTracker(startingBalance, slippagePct)
 
 	for {
 		select {
 		case <-ctx.Done():
-			return d.collectTradeLog(lastCandle)
+			trades, err := d.collectTradeLog(lastCandle, tracker)
+			return ReplayResult{Trades: trades, MtM: tracker.Summary()}, err
 		default:
 		}
 
@@ -68,16 +89,30 @@ func (d *ReplayDriver) Run(ctx context.Context) ([]metrics_provider.TradeLogEntr
 
 		d.Exchange.SetSimulatedTime(c.OpenTime, c)
 
-		if err := d.Engine.Run(ctx, d.Strategy, d.DBStrategy, d.Symbol, d.Mode); err != nil {
-			// Continue backtest even if a single cycle returns a strategy error
-			continue
+		_ = d.Engine.Run(ctx, d.Strategy, d.DBStrategy, d.Symbol, d.Mode)
+
+		if d.SignalRepo != nil {
+			allSignals, _ := d.SignalRepo.GetAll()
+			openSig, _ := d.SignalRepo.GetOpenSignals(d.Symbol, d.DBStrategy.ID)
+			tracker.Observe(c, filterSignalsForRun(allSignals, d.DBStrategy.ID, d.Symbol), openSig)
 		}
 	}
 
-	return d.collectTradeLog(lastCandle)
+	trades, err := d.collectTradeLog(lastCandle, tracker)
+	return ReplayResult{Trades: trades, MtM: tracker.Summary()}, err
 }
 
-func (d *ReplayDriver) collectTradeLog(lastCandle exchange.Candle) ([]metrics_provider.TradeLogEntry, error) {
+func filterSignalsForRun(all []entities.Signal, strategyID uint, symbol string) []entities.Signal {
+	out := make([]entities.Signal, 0, len(all))
+	for _, s := range all {
+		if s.StrategyID == strategyID && s.Symbol == symbol {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (d *ReplayDriver) collectTradeLog(lastCandle exchange.Candle, tracker *mtmTracker) ([]metrics_provider.TradeLogEntry, error) {
 	if d.SignalRepo == nil {
 		return []metrics_provider.TradeLogEntry{}, nil
 	}
@@ -127,6 +162,16 @@ func (d *ReplayDriver) collectTradeLog(lastCandle exchange.Candle) ([]metrics_pr
 				}
 			}
 
+			var ex tradeExcursion
+			if tracker != nil {
+				ex = tracker.Excursion(s.ID)
+			}
+			entryFee := float64(order.EntryFee)
+			exitFee := float64(order.ExitFee)
+			funding := float64(order.AccumulatedFunding)
+			profit := float64(order.Profit)
+			margin := effectiveMargin(order)
+
 			tradeLog = append(tradeLog, metrics_provider.TradeLogEntry{
 				Symbol:           s.Symbol,
 				EntryTime:        entryTime,
@@ -134,12 +179,21 @@ func (d *ReplayDriver) collectTradeLog(lastCandle exchange.Candle) ([]metrics_pr
 				ExitTime:         exitTime,
 				ExitPrice:        float64(order.ExitPrice),
 				Quantity:         float64(order.Quantity),
-				Profit:           float64(order.Profit),
+				Profit:           profit,
 				ExitReason:       exitReason,
 				Side:             side,
 				Leverage:         float64(order.Leverage),
+				MarginType:       string(order.MarginType),
+				InitialMargin:    margin,
 				LiquidationPrice: float64(order.LiquidationPrice),
-				FundingPaid:      float64(order.AccumulatedFunding),
+				EntryFee:         entryFee,
+				ExitFee:          exitFee,
+				FundingPaid:      funding,
+				GrossProfit:      profit + entryFee + exitFee + funding,
+				MAEPct:           ex.maePct,
+				MFEPct:           ex.mfePct,
+				MarginMAEPct:     ex.marginMAEPct,
+				MarginMFEPct:     ex.marginMFEPct,
 			})
 		} else if s.Status == entities.Open {
 			// Mark-to-market for open position at end
@@ -147,11 +201,20 @@ func (d *ReplayDriver) collectTradeLog(lastCandle exchange.Candle) ([]metrics_pr
 			if lastCandle.Close > 0 {
 				exitPrice = lastCandle.Close
 			}
-			var unrealizedProfit float64
+			entryFee := float64(order.EntryFee)
+			exitFee := float64(order.ExitFee)
+			funding := float64(order.AccumulatedFunding)
+			var grossProfit float64
 			if order.PositionSide == entities.PositionSideShort {
-				unrealizedProfit = (float64(order.EntryPrice) - exitPrice) * float64(order.Quantity) - float64(order.EntryFee+order.ExitFee+order.AccumulatedFunding)
+				grossProfit = (float64(order.EntryPrice) - exitPrice) * float64(order.Quantity)
 			} else {
-				unrealizedProfit = (exitPrice - float64(order.EntryPrice)) * float64(order.Quantity) - float64(order.EntryFee+order.ExitFee+order.AccumulatedFunding)
+				grossProfit = (exitPrice - float64(order.EntryPrice)) * float64(order.Quantity)
+			}
+			unrealizedProfit := grossProfit - (entryFee + exitFee + funding)
+
+			var ex tradeExcursion
+			if tracker != nil {
+				ex = tracker.Excursion(s.ID)
 			}
 
 			tradeLog = append(tradeLog, metrics_provider.TradeLogEntry{
@@ -165,8 +228,17 @@ func (d *ReplayDriver) collectTradeLog(lastCandle exchange.Candle) ([]metrics_pr
 				ExitReason:       "open_at_end",
 				Side:             side,
 				Leverage:         float64(order.Leverage),
+				MarginType:       string(order.MarginType),
+				InitialMargin:    effectiveMargin(order),
 				LiquidationPrice: float64(order.LiquidationPrice),
-				FundingPaid:      float64(order.AccumulatedFunding),
+				EntryFee:         entryFee,
+				ExitFee:          exitFee,
+				FundingPaid:      funding,
+				GrossProfit:      grossProfit,
+				MAEPct:           ex.maePct,
+				MFEPct:           ex.mfePct,
+				MarginMAEPct:     ex.marginMAEPct,
+				MarginMFEPct:     ex.marginMFEPct,
 			})
 		}
 	}

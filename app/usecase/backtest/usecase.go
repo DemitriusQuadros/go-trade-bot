@@ -348,13 +348,14 @@ func (u *BacktestUseCase) prepareRun(ctx context.Context, req RunRequest) (entit
 // gone through prepareRun.
 func (u *BacktestUseCase) simulate(ctx context.Context, strat entities.Strategy, req RunRequest) (entities.BacktestRun, error) {
 	var executionTrace []script.TraceRecord
-	tradeLog, err := u.executeReplay(ctx, strat, req.Symbol, req.Timeframe, req.StartDate, req.EndDate, req.InitialCapital, req.FillPolicy, &executionTrace)
+	replayRes, err := u.executeReplayWithMtM(ctx, strat, req.Symbol, req.Timeframe, req.StartDate, req.EndDate, req.InitialCapital, req.FillPolicy, &executionTrace)
 	if err != nil {
 		return entities.BacktestRun{}, fmt.Errorf("backtest execution failed: %w", err)
 	}
+	tradeLog := replayRes.Trades
 
 	periodsPerYear := periodsPerYearForTimeframe(req.Timeframe)
-	metrics := u.metricsProvider.Compute(tradeLog, req.InitialCapital, periodsPerYear)
+	metrics := u.computeMetrics(tradeLog, replayRes.MtM, req.InitialCapital, periodsPerYear, 1)
 
 	// Evaluate threshold policy
 	passed := metrics.SharpeRatio >= u.policy.MinSharpe && metrics.MaxDrawdownPct <= u.policy.MaxDrawdownPct
@@ -378,8 +379,8 @@ func (u *BacktestUseCase) simulate(ctx context.Context, strat entities.Strategy,
 	// Marshal trade log
 	tradeLogBytes, _ := json.Marshal(tradeLog)
 
-	// Marshal full metrics
-	metricsBytes, _ := json.Marshal(metrics)
+	// Marshal full metrics (sanitize +Inf ProfitFactor so json.Marshal never drops MetricsJSON)
+	metricsBytes := marshalMetricsJSON(metrics)
 
 	// Persist the per-cycle execution trace (backend-07) when the strategy
 	// produced one (script strategies only; nil/empty for native Go strategies).
@@ -530,24 +531,18 @@ func (u *BacktestUseCase) computeWalkForward(ctx context.Context, strat entities
 		StepSize:    time.Duration(req.StepMonths*30*24) * time.Hour,
 	}
 
-	var allOOSTrades []metrics_provider.TradeLogEntry
-	runner := func(ctx context.Context, from, to time.Time) ([]metrics_provider.TradeLogEntry, error) {
+	runner := func(ctx context.Context, from, to time.Time) (engine.ReplayResult, error) {
 		// Walk-forward runs deliberately do not persist an execution trace
 		// (backend-07): pass a nil collector so no sink is wired.
-		return u.executeReplay(ctx, strat, req.Symbol, req.Timeframe, from, to, req.InitialCapital, req.FillPolicy, nil)
+		return u.executeReplayWithMtM(ctx, strat, req.Symbol, req.Timeframe, from, to, req.InitialCapital, req.FillPolicy, nil)
 	}
 
-	wfResult, err := engine.RunWalkForward(ctx, wfConfig, runner, u.metricsProvider, req.InitialCapital, periodsPerYear)
+	wfResult, err := engine.RunWalkForwardDetailed(ctx, wfConfig, runner, u.metricsProvider, req.InitialCapital, periodsPerYear)
 	if err != nil {
 		return entities.BacktestRun{}, fmt.Errorf("walk-forward validation failed: %w", err)
 	}
 
-	for _, w := range wfResult.Windows {
-		// Aggregate OOS trades
-		testTrades, _ := runner(ctx, w.TestRange.From, w.TestRange.To)
-		allOOSTrades = append(allOOSTrades, testTrades...)
-	}
-
+	allOOSTrades := wfResult.AggregateOOSTrade
 	metrics := wfResult.AggregateOOS
 	passed := metrics.SharpeRatio >= u.policy.MinSharpe && metrics.MaxDrawdownPct <= u.policy.MaxDrawdownPct
 
@@ -571,7 +566,7 @@ func (u *BacktestUseCase) computeWalkForward(ctx context.Context, strat entities
 		Windows: wfResult.Windows,
 	}
 	tradeLogBytes, _ := json.Marshal(wfPayload)
-	metricsBytes, _ := json.Marshal(metrics)
+	metricsBytes := marshalMetricsJSON(metrics)
 
 	dbProfitFactor := metrics.ProfitFactor
 	if math.IsInf(dbProfitFactor, 1) || dbProfitFactor > 1e15 {
@@ -710,13 +705,13 @@ func (u *BacktestUseCase) RunEphemeral(
 		initialCapital = 1000.0
 	}
 
-	tradeLog, err := u.executeReplay(ctx, baseStrategy, symbol, timeframe, from, to, initialCapital, fillPolicy, nil)
+	replayRes, err := u.executeReplayWithMtM(ctx, baseStrategy, symbol, timeframe, from, to, initialCapital, fillPolicy, nil)
 	if err != nil {
 		return metrics_provider.BacktestMetrics{}, fmt.Errorf("ephemeral backtest execution failed: %w", err)
 	}
 
 	periodsPerYear := periodsPerYearForTimeframe(timeframe)
-	return u.metricsProvider.Compute(tradeLog, initialCapital, periodsPerYear), nil
+	return u.computeMetrics(replayRes.Trades, replayRes.MtM, initialCapital, periodsPerYear, 1), nil
 }
 
 func (u *BacktestUseCase) GetByID(ctx context.Context, id uint) (entities.BacktestRun, error) {
@@ -874,6 +869,36 @@ func extractTradeLog(run entities.BacktestRun) ([]metrics_provider.TradeLogEntry
 // the resolved strategy implements script.TraceableStrategy (backend-07), a
 // per-cycle execution trace is accumulated into *traceCollector. Walk-forward
 // callers pass nil to opt out (no trace is wired or persisted for those runs).
+func (u *BacktestUseCase) computeMetrics(
+	trades []metrics_provider.TradeLogEntry,
+	mtm *metrics_provider.MtMSummary,
+	initialCapital, periodsPerYear float64,
+	numTrials int,
+) metrics_provider.BacktestMetrics {
+	if dp, ok := u.metricsProvider.(metrics_provider.DetailedMetricsProvider); ok {
+		return dp.ComputeDetailed(metrics_provider.DetailedComputeInput{
+			Trades:             trades,
+			MtM:                mtm,
+			StartingBalance:    initialCapital,
+			PeriodsPerYear:     periodsPerYear,
+			NumTrials:          numTrials,
+			RiskFreeRateAnnual: metrics_provider.DefaultRiskFreeRateAnnual,
+		})
+	}
+	return u.metricsProvider.Compute(trades, initialCapital, periodsPerYear)
+}
+
+func marshalMetricsJSON(m metrics_provider.BacktestMetrics) []byte {
+	safe := m
+	if math.IsInf(safe.ProfitFactor, 1) || safe.ProfitFactor > 1e15 {
+		safe.ProfitFactor = 1e15
+	} else if math.IsNaN(safe.ProfitFactor) || math.IsInf(safe.ProfitFactor, -1) {
+		safe.ProfitFactor = 0
+	}
+	b, _ := json.Marshal(safe)
+	return b
+}
+
 func (u *BacktestUseCase) executeReplay(
 	ctx context.Context,
 	strat entities.Strategy,
@@ -883,9 +908,22 @@ func (u *BacktestUseCase) executeReplay(
 	fillPolicy engine.FillPolicy,
 	traceCollector *[]script.TraceRecord,
 ) ([]metrics_provider.TradeLogEntry, error) {
+	res, err := u.executeReplayWithMtM(ctx, strat, symbol, timeframe, from, to, initialCapital, fillPolicy, traceCollector)
+	return res.Trades, err
+}
+
+func (u *BacktestUseCase) executeReplayWithMtM(
+	ctx context.Context,
+	strat entities.Strategy,
+	symbol, timeframe string,
+	from, to time.Time,
+	initialCapital float64,
+	fillPolicy engine.FillPolicy,
+	traceCollector *[]script.TraceRecord,
+) (engine.ReplayResult, error) {
 	replayFeed, err := feed.NewReplayFeed(ctx, u.candleRepo, symbol, timeframe, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create replay feed: %w", err)
+		return engine.ReplayResult{}, fmt.Errorf("failed to create replay feed: %w", err)
 	}
 
 	dataSource := engine.NewCandleRepoMarketDataSource(u.candleRepo)
@@ -925,7 +963,7 @@ func (u *BacktestUseCase) executeReplay(
 	eng.Timeframe = timeframe
 	stratImpl, ok := strategies.Get(strat.StrategyName, strat)
 	if !ok {
-		return nil, fmt.Errorf("strategy %q not registered", strat.StrategyName)
+		return engine.ReplayResult{}, fmt.Errorf("strategy %q not registered", strat.StrategyName)
 	}
 
 	if traceCollector != nil {
@@ -937,15 +975,15 @@ func (u *BacktestUseCase) executeReplay(
 	}
 
 	driver := engine.NewReplayDriver(replayFeed, simExchange, eng, stratImpl, strat, symbol, strategies.ModeBacktest, signalRepo)
-	tradeLog, err := driver.Run(ctx)
+	res, err := driver.RunWithMtM(ctx, initialCapital)
 	// ReplayDriver.Run stops quietly when ctx ends and returns the trades
 	// found so far. That partial log must never be saved as a finished
 	// backtest (a timed-out or cancelled run would otherwise read as done
 	// with silently truncated results), so surface the cancellation.
 	if err == nil && ctx.Err() != nil {
-		return nil, ctx.Err()
+		return engine.ReplayResult{}, ctx.Err()
 	}
-	return tradeLog, err
+	return res, err
 }
 
 // requireCandles fails a backtest loudly (a 400 validation error) when the

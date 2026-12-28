@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -67,6 +68,12 @@ type GridPoint struct {
 	Params  map[string]float64                `json:"params"`
 	Metrics *metrics_provider.BacktestMetrics `json:"metrics"`
 	Error   string                            `json:"error,omitempty"`
+	// Phase 1 Overfitting Defense (additive):
+	// DeflatedSharpe adjusts Sharpe for the full grid trial count;
+	// NeighborhoodStability is the mean Sharpe of immediate grid neighbors
+	// (high plateau stability vs isolated overfit spike).
+	DeflatedSharpe        float64 `json:"deflated_sharpe,omitempty"`
+	NeighborhoodStability float64 `json:"neighborhood_stability,omitempty"`
 }
 
 // CreateRequest is the input to Create - the validated, use-case-shaped
@@ -394,6 +401,11 @@ func (u *OptimizeUseCase) Run(ctx context.Context, runID uint) error {
 		return u.fail(ctx, run, "every grid combination failed to evaluate; see results grid for per-combination errors")
 	}
 
+	// Phase 1 Overfitting Defense: compute multiple-testing Deflated Sharpe
+	// Ratio (N = len(combos)) and neighborhood plateau stability for every
+	// evaluated grid point.
+	annotateGridOverfittingMetrics(gridPoints, grid)
+
 	bestIdx := -1
 	for i, gp := range gridPoints {
 		if gp.Metrics == nil {
@@ -409,6 +421,8 @@ func (u *OptimizeUseCase) Run(ctx context.Context, runID uint) error {
 		}
 	}
 
+	resultsBytes, _ := json.Marshal(gridPoints)
+	run.ResultsGridJSON = datatypes.JSON(resultsBytes)
 	bestParamsBytes, _ := json.Marshal(gridPoints[bestIdx].Params)
 	bestMetricsBytes, _ := json.Marshal(gridPoints[bestIdx].Metrics)
 
@@ -422,6 +436,51 @@ func (u *OptimizeUseCase) Run(ctx context.Context, runID uint) error {
 		return fmt.Errorf("failed to persist completed optimization run: %w", err)
 	}
 	return nil
+}
+
+// annotateGridOverfittingMetrics computes each grid point's Deflated Sharpe
+// Ratio (penalized by the total combination count) and its neighborhood
+// plateau stability (mean Sharpe of adjacent grid cells within <= 1 step on
+// each axis).
+func annotateGridOverfittingMetrics(points []GridPoint, grid ParamGrid) {
+	numTrials := len(points)
+	for i := range points {
+		if points[i].Metrics == nil {
+			continue
+		}
+		dsr := metrics_provider.DeflateMetricsDSR(*points[i].Metrics, numTrials)
+		points[i].DeflatedSharpe = dsr
+		points[i].Metrics.DSR = dsr
+		points[i].Metrics.NumTrials = numTrials
+
+		sumSharpe := 0.0
+		count := 0
+		for j := range points {
+			if points[j].Metrics == nil {
+				continue
+			}
+			if isGridNeighbor(points[i].Params, points[j].Params, grid) {
+				sumSharpe += points[j].Metrics.SharpeRatio
+				count++
+			}
+		}
+		if count > 0 {
+			points[i].NeighborhoodStability = sumSharpe / float64(count)
+		}
+	}
+}
+
+func isGridNeighbor(a, b map[string]float64, grid ParamGrid) bool {
+	for k, r := range grid {
+		step := r.Step
+		if step <= 0 {
+			continue
+		}
+		if math.Abs(a[k]-b[k]) > step*1.0001 {
+			return false
+		}
+	}
+	return true
 }
 
 // isBetter implements AC#3's tie-break rule: highest Sharpe Ratio wins;
