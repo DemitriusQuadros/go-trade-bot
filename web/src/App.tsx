@@ -16,6 +16,7 @@ import { VersionsPane } from '@/pages/VersionsPane';
 import { BacktestRuns } from '@/pages/BacktestRuns';
 import { Activity } from '@/pages/Activity';
 import { Optimization } from '@/pages/Optimization';
+import { PortfolioAnalytics } from '@/pages/PortfolioAnalytics';
 import { AgentMode } from '@/pages/AgentMode';
 import { Settings } from '@/pages/Settings';
 import { CandleImport } from '@/pages/CandleImport';
@@ -100,6 +101,7 @@ export function App() {
                 /backtest is now BacktestRuns, a pure cross-strategy run
                 history browser with no launch form of its own. */}
             <Route path="/backtest" element={<BacktestRuns />} />
+            <Route path="/analytics" element={<PortfolioAnalytics />} />
             <Route path="/optimization" element={<Optimization />} />
             {/* Agents platform (A-03). Static segments (new, reports) outrank
                 :id in react-router's ranking, so /agents/reports never

@@ -172,6 +172,60 @@ func (r SignalRepository) ListClosedBetweenByMode(ctx context.Context, mode stri
 	return signals, err
 }
 
+// ListOpenByMode returns every currently open signal (with preloaded orders)
+// opened under the given execution mode ("dryrun", "paper", "live"). Backs
+// global concurrency, anti-duplicate symbol, and unrealized MtM circuit breakers.
+func (r SignalRepository) ListOpenByMode(ctx context.Context, mode string) ([]entities.Signal, error) {
+	var signals []entities.Signal
+	err := r.db.WithContext(ctx).
+		Preload("Orders").
+		Where("mode = ? AND status = ?", mode, entities.Open).
+		Order("id ASC").
+		Find(&signals).Error
+	return signals, err
+}
+
+// ListClosedFiltered returns closed signals (with Orders and Strategy preloaded)
+// closed in [from, to), optionally filtered by mode, strategyID, and symbol.
+// Oldest close first - backs cross-strategy live/dryrun institutional reports.
+func (r SignalRepository) ListClosedFiltered(ctx context.Context, mode string, strategyID uint, symbol string, from, to time.Time) ([]entities.Signal, error) {
+	q := r.db.WithContext(ctx).
+		Preload("Orders").
+		Preload("Strategy").
+		Where("status = ?", entities.Closed)
+	if mode != "" {
+		q = q.Where("mode = ?", mode)
+	}
+	if strategyID > 0 {
+		q = q.Where("strategy_id = ?", strategyID)
+	}
+	if symbol != "" {
+		q = q.Where("symbol = ?", symbol)
+	}
+	if !from.IsZero() {
+		q = q.Where("updated_at >= ?", from)
+	}
+	if !to.IsZero() {
+		q = q.Where("updated_at < ?", to)
+	}
+	var signals []entities.Signal
+	err := q.Order("updated_at ASC, id ASC").Find(&signals).Error
+	return signals, err
+}
+
+// UpdateOrderExcursion persists running intra-trade MAE/MFE (price % and
+// leveraged margin ROE %) onto an open live/dryrun order row.
+func (r SignalRepository) UpdateOrderExcursion(orderID uint, maePct, mfePct, marginMAEPct, marginMFEPct float32) error {
+	return r.db.Model(&entities.Order{}).
+		Where("id = ?", orderID).
+		Updates(map[string]interface{}{
+			"mae_pct":        maePct,
+			"mfe_pct":        mfePct,
+			"margin_mae_pct": marginMAEPct,
+			"margin_mfe_pct": marginMFEPct,
+		}).Error
+}
+
 // LastOpenedAt returns when strategyID's most recent signal was opened, or
 // nil if it has none (C-01 §2.2 no_signal sweeper).
 func (r SignalRepository) LastOpenedAt(ctx context.Context, strategyID uint) (*time.Time, error) {

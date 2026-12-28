@@ -47,9 +47,10 @@ type Deps struct {
 	Tasks       BacktestTasks
 	// Reports/Backtests + BaseURL enable the report link tools; BaseURL is
 	// the dashboard's public URL (API_BASE_URL).
-	Reports   ReportReader
-	Backtests BacktestReader
-	BaseURL   string
+	Reports            ReportReader
+	Backtests          BacktestReader
+	PerformanceReports PerformanceReportReader
+	BaseURL            string
 }
 
 // New builds every tool whose dependency is wired.
@@ -86,6 +87,9 @@ func New(d Deps) []Tool {
 		tools = append(tools, walkForwardTools(d.WalkForward, d.Tasks)...)
 	}
 	tools = append(tools, reportTools(d.BaseURL, d.Reports, d.Backtests)...)
+	if d.PerformanceReports != nil {
+		tools = append(tools, performanceReportTools(d.PerformanceReports)...)
+	}
 	if d.Webhooks != nil {
 		tools = append(tools, webhookTools(d.Webhooks)...)
 	}

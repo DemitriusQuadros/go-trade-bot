@@ -74,8 +74,19 @@ type Order struct {
 	LiquidationPrice   float32          `gorm:"default:0"`
 	AccumulatedFunding float32          `gorm:"default:0"`
 	LastFundingTime    *time.Time
-	IsClosing      bool       `gorm:"default:false"`
-	Profit         float32    `gorm:"not null"`
+	IsClosing          bool    `gorm:"default:false"`
+	Profit             float32 `gorm:"not null"`
+	// Phase 2 Live/Dry-Run TCA & Intra-Trade Forensics (additive, default 0):
+	// DecisionPrice is the candle/signal price at entry decision time;
+	// SlippageBps is signed adverse entry slippage in basis points.
+	// MAEPct / MFEPct / MarginMAEPct / MarginMFEPct track running intra-trade
+	// excursions on open live & dryrun orders.
+	DecisionPrice float32 `gorm:"default:0"`
+	SlippageBps   float32 `gorm:"default:0"`
+	MAEPct        float32 `gorm:"default:0"`
+	MFEPct        float32 `gorm:"default:0"`
+	MarginMAEPct  float32 `gorm:"default:0"`
+	MarginMFEPct  float32 `gorm:"default:0"`
 	// SimStopEvaluatedAt is the OpenTime of the last closed candle the
 	// dryrun simulated-stop evaluator (app/engine.SimulatedStopEvaluator)
 	// checked against StopLossPrice, so a candle is never evaluated twice

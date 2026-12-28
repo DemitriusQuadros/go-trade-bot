@@ -16,6 +16,7 @@ import (
 	performancehistory "go-trade-bot/app/handler/web/performancehistory"
 	proposalshandler "go-trade-bot/app/handler/web/proposals"
 	realtime "go-trade-bot/app/handler/web/realtime"
+	reporthandler "go-trade-bot/app/handler/web/report"
 	scripthandler "go-trade-bot/app/handler/web/script"
 	settings "go-trade-bot/app/handler/web/settings"
 	signal "go-trade-bot/app/handler/web/signal"
@@ -73,6 +74,7 @@ func appOptions() fx.Option {
 		modules.BacktestModule,
 		modules.OptimizeModule,
 		modules.PerformanceHistoryModule,
+		modules.ReportModule,
 		modules.RealtimeModule,
 		modules.CandleDataModule,
 		modules.SettingsModule,
@@ -198,6 +200,7 @@ var routeConstructors = []any{
 	backtest.NewBacktestHandlerAsync,
 	optimize.NewOptimizeHandler,
 	performancehistory.NewHandler,
+	reporthandler.NewHandler,
 	realtime.NewRealtimeHandler,
 	candledatahandler.NewHandler,
 	settings.NewSettingsHandler,

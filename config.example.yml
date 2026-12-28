@@ -39,10 +39,14 @@ DRY_RUN:
   FEE_PCT: 0.075       # % fee per fill (median crypto rate: 0.075% Binance BNB rate)
   FILL_DELAY: 50ms     # simulated execution latency
 
-# Account-wide circuit breaker, enforced by the engine across every strategy of
-# the same mode (scripts cannot bypass it). 0 = disabled.
+# Account-wide risk guardrails, enforced by the engine across every strategy of
+# the same mode (scripts cannot bypass them; exits are never blocked). 0/false = disabled.
 RISK:
-  MAX_ACCOUNT_DAILY_LOSS_USD: 0   # block new entries for all strategies once the day's realized loss reaches this (UTC day)
+  MAX_ACCOUNT_DAILY_LOSS_USD: 0        # block new entries once the day's loss reaches this (UTC day)
+  INCLUDE_UNREALIZED_IN_DAILY_LOSS: false  # true = include open MtM unrealized PnL in the daily circuit breaker
+  MAX_CONCURRENT_POSITIONS: 0          # max total open positions across all strategies in the same mode (0 = unlimited)
+  PREVENT_DUPLICATE_SYMBOL: false      # true = block opening a symbol already held open by another strategy in the same mode
+  BLOCKED_UTC_HOURS: []                # e.g. [18, 19, 20, 21, 22, 23] to block new entries during thin-liquidity UTC hours
 
 # Outbound trade-event webhook (optional; empty = disabled).
 WEBHOOK_URL: ""
