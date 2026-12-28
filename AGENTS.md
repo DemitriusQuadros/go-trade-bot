@@ -27,10 +27,11 @@ four backend phases and one major frontend pivot:
 
 ## Where things live
 
-The PRDs, architecture blueprints, and per-phase/per-feature specs that used to live under `docs/prd/`,
-`docs/architecture/`, and `docs/specs/` have been removed — `docs/` now holds only `docs/grafana/`. When
-picking up unfamiliar work, treat the actual code (and `CLAUDE.md`'s architecture section) as the source of
-truth rather than a design document.
+`docs/` hosts the MkDocs Material documentation site (`docs/agents/`, `docs/api/`, `docs/architecture/`,
+`docs/deploy/`, `docs/guides/`, `docs/trading/`, `docs/generated/strategy-authoring.md`) alongside
+`docs/grafana/`. Local scratch/design specs under `docs/specs/`, `docs/prd/`, and `docs/superpowers/` are
+gitignored. When picking up unfamiliar work, treat the actual code (and `CLAUDE.md`'s architecture section)
+as the source of truth rather than any local design document.
 
 ```
 .agents/workflows/*.md            Agent role definitions (software-architect, go-backend-dev,
@@ -50,8 +51,8 @@ truth rather than a design document.
    requirement (bearer-token auth) was added deliberately, since a browser-reachable trading control plane
    has a materially different threat model than a TUI that requires shell access.
 
-All of this lives on branch `refactor/full-rewrite`, tracked as one long-lived umbrella PR rather than
-merged phase-by-phase.
+All of this has been merged into `master` (the old `refactor/full-rewrite` umbrella branch is retired);
+ongoing work lands via feature/fix branches merged via PR into `master`.
 
 ## Cross-agent contracts — the recurring failure mode to watch for
 
@@ -75,17 +76,10 @@ them (the dual-layer `Mode`/`MODE` guard, `CONFIRM_LIVE`, Testnet/Mode consisten
 stop-loss instead of software polling), treat that as a signal to stop and confirm with the user rather
 than a normal refactor.
 
-## Known outstanding issues (as of the last full scope audit)
+## Known outstanding issues
 
-- **Frontend stack inconsistency**: a later "redesign" commit introduced React Query, Tailwind/Shadcn, and
-  `lightweight-charts` without reconciling against the original specs (which deliberately chose Recharts
-  and explicitly rejected React Query for this project's scale). `package.json` currently has both charting
-  libraries installed and components split between them. Needs a real decision and cleanup, not a silent
-  continuation in either direction.
-- **Repo hygiene**: over a dozen one-off patch scripts (`fix_dashboard*.js`, `refactor*.{js,py}`,
-  `rewrite.js`, `cleanup.js`, `fix_opt*.js`, `fix.py`) from that same redesign work got committed to the
-  repo root. They aren't part of the application and should be removed.
-- **`config.example.yml` is stale** — missing every config key added since the original 3-service setup
-  (`MODE`, `CONFIRM_LIVE`, `TESTNET`, `WEBHOOK_URL`, `DRY_RUN.*`, `API_TOKEN`). Check
-  `internal/configuration/configuration.go` for the real current list.
-- **No frontend test suite** exists yet, unlike the backend's phase-by-phase E2E coverage.
+- **No frontend test suite** exists yet (`web/src/` has TypeScript typechecking and `check-i18n`, but no
+  automated unit/component/E2E tests), unlike the backend's unit, contract, and `tests/e2e/real/` coverage.
+- *(Resolved)* The frontend stack is standardized on `@tanstack/react-query` over `web/src/api/client.ts`,
+  Tailwind CSS, and `lightweight-charts` (`recharts` and the old root patch scripts have been removed), and
+  `config.example.yml` has been brought up to date with `internal/configuration/configuration.go`.

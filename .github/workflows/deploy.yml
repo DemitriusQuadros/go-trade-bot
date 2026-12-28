@@ -24,6 +24,22 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Setup Node.js (Web Frontend)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: 'web/package-lock.json'
+
+      - name: Build Web Frontend & Embed Assets
+        run: |
+          cd web
+          npm ci
+          npm run build
+          cd ..
+          rm -rf cmd/api/webui/dist/assets cmd/api/webui/dist/index.html
+          cp -r web/dist/* cmd/api/webui/dist/
+
       - name: Setup Go 1.25
         uses: actions/setup-go@v5
         with:
@@ -33,21 +49,8 @@ jobs:
       - name: Download Go Dependencies
         run: go mod download
 
-      - name: Run Backend Unit & Integration Tests
-        run: go test -v -race ./internal/... ./app/...
-
-      - name: Setup Node.js (Web Frontend)
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-          cache-dependency-path: 'web/package-lock.json'
-
-      - name: Verify Web Frontend Build
-        run: |
-          cd web
-          npm ci
-          npm run build
+      - name: Run Backend Unit, Contract & Real-Stack E2E Tests
+        run: go test -v -race ./internal/... ./app/... ./cmd/... ./tests/e2e/real/...
 
   # ============================================================================
   # 2. CONTINUOUS DEPLOYMENT (VPS)

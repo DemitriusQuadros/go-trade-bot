@@ -10,13 +10,10 @@ echo "Creating release artifact: ${RELEASE_DIR}.tar.gz..."
 rm -rf ${RELEASE_DIR}
 mkdir -p ${RELEASE_DIR}
 
-# 2. Copy the docker configurations and required files
-cp docker-compose.yml Dockerfile Makefile prometheus.yml config.example.yml ${RELEASE_DIR}/
-cp config.example.yml ${RELEASE_DIR}/config.yml
-
-# 3. Copy source files, ignoring non-essential development/compiled folders
-# This ensures a lightweight deployment footprint.
+# 2. Copy source files, ignoring non-essential development/compiled folders
+# and local secrets/artifacts so the release tarball stays clean and safe.
 rsync -avq --exclude='.git' \
+          --exclude='config.yml' \
           --exclude='node_modules' \
           --exclude='web/dist' \
           --exclude='web/node_modules' \
@@ -24,12 +21,20 @@ rsync -avq --exclude='.git' \
           --exclude='.DS_Store' \
           --exclude='.claude' \
           --exclude='.tmpbin' \
+          --exclude='reports' \
+          --exclude='docs/specs' \
+          --exclude='docs/superpowers' \
+          --exclude='docs/prd' \
           --exclude='api' \
           --exclude='worker' \
           --exclude='mcp' \
           --exclude='agent' \
+          --exclude='*.tar.gz' \
           --exclude='go-trade-bot-*' \
           ./ ${RELEASE_DIR}/
+
+# 3. Seed config.yml from the clean template (never from local config.yml)
+cp config.example.yml ${RELEASE_DIR}/config.yml
 
 # 4. Create the final tarball
 tar -czf ${RELEASE_DIR}.tar.gz ${RELEASE_DIR}

@@ -7,9 +7,8 @@ aspirational state.** When specs and code disagree (it happens — this project 
 delegating implementation to background agents), this file describes what's actually there. See
 `AGENTS.md` for how the project is developed.
 
-**`docs/` now holds only `docs/grafana/`** — the PRDs, architecture blueprints, phase/feature specs, and
-strategy-example payloads that used to live under `docs/prd/`, `docs/specs/`, `docs/architecture/`, and
-`docs/strategy-examples/` have been removed.
+**`docs/` hosts the MkDocs Material documentation site and `docs/grafana/`** — internal working specs under
+`docs/prd/`, `docs/specs/`, and `docs/superpowers/` are gitignored and not committed.
 
 ## Commands
 
@@ -592,15 +591,10 @@ store one snapshot per locale (`AgentReport.RenderedHTMLByLocale`, served by `/h
 fall back to `RenderedHTML`). Label catalogs: `internal/report/agentreport/messages.go`,
 `internal/notifier/messages.go`, `internal/report/messages.go`.
 
-**Known inconsistency, not yet resolved**: the frontend was originally built with a plain `fetch` wrapper,
-no React Query, and Recharts for charts (deliberate decisions at the time). A later, unreviewed "redesign"
-commit introduced `@tanstack/react-query`, Tailwind, Shadcn-style components, and `lightweight-charts`
-without removing the old approach — `package.json` now has **both** `recharts` and
-`lightweight-charts` installed, and chart components are split between the two (`MonteCarloDistribution.tsx`
-still uses Recharts; `EquityCurveChart`/`PnlHistoryChart`/`DrawdownChart` use lightweight-charts). Pick one
-and finish the migration before this drifts further. That same commit also left over a dozen throwaway
-patch scripts (`fix_dashboard*.js`, `refactor*.{js,py}`, `rewrite.js`, `cleanup.js`, `fix.py`, `fix_opt*.js`)
-committed in the repo root — these aren't part of the application and should be removed.
+**Frontend stack**: standardized on `@tanstack/react-query` (`web/src/hooks/queries.ts`) over the single
+`web/src/api/client.ts` `fetch` wrapper, Tailwind CSS, and `lightweight-charts` for time-series charts
+(`MonteCarloDistribution.tsx` uses custom Tailwind range bars; `recharts` and the old root patch scripts have
+been removed).
 
 ### Testing Patterns
 - Mocks are generated with `testify/mock` and live in `mocks/` subdirectories alongside the package they mock.

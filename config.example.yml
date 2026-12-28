@@ -28,6 +28,10 @@ CONFIRM_LIVE: false
 # true = the exchange adapter targets the Binance testnet (paper mode).
 # MODE: live refuses to start with TESTNET: true.
 TESTNET: false
+# Exchange market type: spot | futures (Binance USD-M Perpetual Futures).
+MARKET_TYPE: spot
+# Futures position mode: one_way | hedge (applies when MARKET_TYPE: futures).
+POSITION_MODE: one_way
 
 # Simulated fills for dryrun strategies.
 DRY_RUN:
