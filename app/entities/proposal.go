@@ -94,11 +94,15 @@ type DeployGateConfig struct {
 	MaxDrawdownRatio float64
 	MinTrades        int
 	MinProfitFactor  float64
-	LookbackMonths   int
-	TrainMonths      int
-	TestMonths       int
-	Timeframe        string // "" = the strategy's own cycle-derived timeframe
-	UpdatedAt        time.Time
+	// Optional Phase 1 institutional thresholds (0 = disabled, backwards-compatible).
+	MinPSR          float64 `gorm:"default:0"`
+	MaxMarginMAEPct float64 `gorm:"default:0"`
+	MinCalmar       float64 `gorm:"default:0"`
+	LookbackMonths  int
+	TrainMonths     int
+	TestMonths      int
+	Timeframe       string // "" = the strategy's own cycle-derived timeframe
+	UpdatedAt       time.Time
 }
 
 // DeployGateConfigID is the singleton row id.

@@ -95,6 +95,9 @@ type GateConfigResponse struct {
 	TrainMonths      int       `json:"train_months"`
 	TestMonths       int       `json:"test_months"`
 	Timeframe        string    `json:"timeframe"`
+	MinPSR           float64   `json:"min_psr"`
+	MaxMarginMAEPct  float64   `json:"max_margin_mae_pct"`
+	MinCalmar        float64   `json:"min_calmar"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
@@ -102,18 +105,22 @@ type GateConfigResponse struct {
 func ToGateConfig(c entities.DeployGateConfig) GateConfigResponse {
 	return GateConfigResponse{
 		MinSharpeDelta: c.MinSharpeDelta, MaxDrawdownRatio: c.MaxDrawdownRatio, MinTrades: c.MinTrades,
-		MinProfitFactor: c.MinProfitFactor, LookbackMonths: c.LookbackMonths, TrainMonths: c.TrainMonths,
+		MinProfitFactor: c.MinProfitFactor, MinPSR: c.MinPSR, MaxMarginMAEPct: c.MaxMarginMAEPct,
+		MinCalmar: c.MinCalmar, LookbackMonths: c.LookbackMonths, TrainMonths: c.TrainMonths,
 		TestMonths: c.TestMonths, Timeframe: c.Timeframe, UpdatedAt: c.UpdatedAt.UTC(),
 	}
 }
 
-// GateConfigRequest is the PUT /deploy-gate body. Every numeric field is
-// required; timeframe is optional ("" = the strategy's cycle interval).
+// GateConfigRequest is the PUT /deploy-gate body. Core numeric fields are
+// required; timeframe and Phase 1 optional thresholds default to zero when omitted.
 type GateConfigRequest struct {
 	MinSharpeDelta   *float64 `json:"min_sharpe_delta"`
 	MaxDrawdownRatio *float64 `json:"max_drawdown_ratio"`
 	MinTrades        *int     `json:"min_trades"`
 	MinProfitFactor  *float64 `json:"min_profit_factor"`
+	MinPSR           *float64 `json:"min_psr,omitempty"`
+	MaxMarginMAEPct  *float64 `json:"max_margin_mae_pct,omitempty"`
+	MinCalmar        *float64 `json:"min_calmar,omitempty"`
 	LookbackMonths   *int     `json:"lookback_months"`
 	TrainMonths      *int     `json:"train_months"`
 	TestMonths       *int     `json:"test_months"`
@@ -126,9 +133,19 @@ func (r GateConfigRequest) ToEntity() (entities.DeployGateConfig, error) {
 		r.LookbackMonths == nil || r.TrainMonths == nil || r.TestMonths == nil {
 		return entities.DeployGateConfig{}, errors.New("min_sharpe_delta, max_drawdown_ratio, min_trades, min_profit_factor, lookback_months, train_months and test_months are required")
 	}
-	return entities.DeployGateConfig{
+	cfg := entities.DeployGateConfig{
 		MinSharpeDelta: *r.MinSharpeDelta, MaxDrawdownRatio: *r.MaxDrawdownRatio, MinTrades: *r.MinTrades,
 		MinProfitFactor: *r.MinProfitFactor, LookbackMonths: *r.LookbackMonths, TrainMonths: *r.TrainMonths,
 		TestMonths: *r.TestMonths, Timeframe: r.Timeframe,
-	}, nil
+	}
+	if r.MinPSR != nil {
+		cfg.MinPSR = *r.MinPSR
+	}
+	if r.MaxMarginMAEPct != nil {
+		cfg.MaxMarginMAEPct = *r.MaxMarginMAEPct
+	}
+	if r.MinCalmar != nil {
+		cfg.MinCalmar = *r.MinCalmar
+	}
+	return cfg, nil
 }

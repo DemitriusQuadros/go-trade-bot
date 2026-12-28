@@ -356,6 +356,168 @@ export function BacktestPane() {
               App.tsx routes), where that breakpoint fires off the window's
               width regardless of how narrow this container actually is. */}
           <div className="grid grid-cols-1 gap-6">
+            {run.institutional_metrics && (
+              <CollapsibleSection
+                id="workbench.backtest.institutional"
+                title={t('backtest.institutionalTitle')}
+                subtitle={t('backtest.institutionalSubtitle')}
+                defaultOpen
+              >
+                <div className="space-y-4 font-mono text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="p-2.5 rounded bg-background/50 border border-border/50">
+                      <span className="text-[10px] text-muted-foreground uppercase block">{t('backtest.mtmWickDd')}</span>
+                      <span className="font-bold text-destructive">
+                        {formatPct(run.institutional_metrics.mtm_max_drawdown_pct)} / {formatPct(run.institutional_metrics.wick_max_drawdown_pct)}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {t('backtest.closedDdNote', { value: formatPct(run.institutional_metrics.closed_max_drawdown_pct) })}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded bg-background/50 border border-border/50">
+                      <span className="text-[10px] text-muted-foreground uppercase block">{t('backtest.worstMarginMae')}</span>
+                      <span
+                        className={`font-bold ${
+                          run.institutional_metrics.worst_margin_mae_pct >= 75
+                            ? 'text-destructive'
+                            : run.institutional_metrics.worst_margin_mae_pct >= 50
+                              ? 'text-amber-500'
+                              : 'text-foreground'
+                        }`}
+                      >
+                        {formatPct(run.institutional_metrics.worst_margin_mae_pct)}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {t('backtest.avgMaeMfe', {
+                          mae: formatPct(run.institutional_metrics.mae_mfe.avg_mae_pct),
+                          mfe: formatPct(run.institutional_metrics.mae_mfe.avg_mfe_pct),
+                        })}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded bg-background/50 border border-border/50">
+                      <span className="text-[10px] text-muted-foreground uppercase block">{t('backtest.sortinoCalmar')}</span>
+                      <span className="font-bold text-foreground">
+                        {formatNumber(run.institutional_metrics.sortino_ratio, { digits: 2 })} / {formatNumber(run.institutional_metrics.calmar_ratio, { digits: 2 })}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {t('backtest.omegaUlcer', {
+                          omega: formatNumber(run.institutional_metrics.omega_ratio, { digits: 2 }),
+                          ulcer: formatNumber(run.institutional_metrics.ulcer_index, { digits: 2 }),
+                        })}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded bg-background/50 border border-border/50">
+                      <span className="text-[10px] text-muted-foreground uppercase block">{t('backtest.varCvar95')}</span>
+                      <span className="font-bold text-destructive">
+                        {formatPct(run.institutional_metrics.var_95_pct)} / {formatPct(run.institutional_metrics.cvar_95_pct)}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {t('backtest.psrDsr', {
+                          psr: formatPct(run.institutional_metrics.psr * 100, 0),
+                          dsr: formatPct(run.institutional_metrics.dsr * 100, 0),
+                        })}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded bg-background/50 border border-border/50">
+                      <span className="text-[10px] text-muted-foreground uppercase block">{t('backtest.vsBuyAndHold')}</span>
+                      <span className={`font-bold ${run.institutional_metrics.excess_return_pct >= 0 ? 'text-success' : 'text-destructive'}`}>
+                        {formatPct(run.institutional_metrics.excess_return_pct, 2, { signed: true })}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {t('backtest.benchmarkBeta', {
+                          bh: formatPct(run.institutional_metrics.benchmark_return_pct, 1, { signed: true }),
+                          beta: formatNumber(run.institutional_metrics.beta, { digits: 2 }),
+                        })}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded bg-background/50 border border-border/50">
+                      <span className="text-[10px] text-muted-foreground uppercase block">{t('backtest.costEdgeTitle')}</span>
+                      <span className={`font-bold ${run.institutional_metrics.net_expectancy_usd >= 0 ? 'text-success' : 'text-destructive'}`}>
+                        {formatUsd(run.institutional_metrics.net_expectancy_usd, { signed: true, digits: 2 })}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {t('backtest.grossToNetWr', {
+                          gross: formatPct(run.institutional_metrics.gross_win_rate_pct, 1),
+                          net: formatPct(run.win_rate_pct, 1),
+                        })}
+                      </span>
+                    </div>
+                  </div>
+
+                  {run.institutional_metrics.exit_breakdown && run.institutional_metrics.exit_breakdown.length > 0 && (
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                        {t('backtest.exitBreakdownTitle')}
+                      </div>
+                      <div className="overflow-auto rounded border border-border/50">
+                        <table className="w-full text-[11px] border-collapse">
+                          <thead className="bg-card/50 text-muted-foreground">
+                            <tr>
+                              <th className="px-2 py-1 text-left font-semibold">{t('backtest.colCategory')}</th>
+                              <th className="px-2 py-1 text-right font-semibold">{t('backtest.colCount')}</th>
+                              <th className="px-2 py-1 text-right font-semibold">{t('backtest.colWinRate')}</th>
+                              <th className="px-2 py-1 text-right font-semibold">{t('backtest.colAvgPnl')}</th>
+                              <th className="px-2 py-1 text-right font-semibold">{t('backtest.colNetPnl')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {run.institutional_metrics.exit_breakdown.map((b) => (
+                              <tr key={b.key} className="border-t border-border/40">
+                                <td className="px-2 py-1 text-foreground">{b.key}</td>
+                                <td className="px-2 py-1 text-right">{b.trades}</td>
+                                <td className="px-2 py-1 text-right">{formatPct(b.win_rate_pct, 1)}</td>
+                                <td className={`px-2 py-1 text-right ${b.avg_pnl >= 0 ? 'text-success' : 'text-destructive'}`}>
+                                  {formatUsd(b.avg_pnl, { signed: true, digits: 2 })}
+                                </td>
+                                <td className={`px-2 py-1 text-right font-semibold ${b.net_pnl >= 0 ? 'text-success' : 'text-destructive'}`}>
+                                  {formatUsd(b.net_pnl, { signed: true, digits: 2 })}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {run.institutional_metrics.session_breakdown && run.institutional_metrics.session_breakdown.length > 0 && (
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                        {t('backtest.sessionBreakdownTitle')}
+                      </div>
+                      <div className="overflow-auto rounded border border-border/50">
+                        <table className="w-full text-[11px] border-collapse">
+                          <thead className="bg-card/50 text-muted-foreground">
+                            <tr>
+                              <th className="px-2 py-1 text-left font-semibold">{t('backtest.colCategory')}</th>
+                              <th className="px-2 py-1 text-right font-semibold">{t('backtest.colCount')}</th>
+                              <th className="px-2 py-1 text-right font-semibold">{t('backtest.colWinRate')}</th>
+                              <th className="px-2 py-1 text-right font-semibold">{t('backtest.colAvgPnl')}</th>
+                              <th className="px-2 py-1 text-right font-semibold">{t('backtest.colNetPnl')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {run.institutional_metrics.session_breakdown.map((b) => (
+                              <tr key={b.key} className="border-t border-border/40">
+                                <td className="px-2 py-1 text-foreground">{b.key}</td>
+                                <td className="px-2 py-1 text-right">{b.trades}</td>
+                                <td className="px-2 py-1 text-right">{formatPct(b.win_rate_pct, 1)}</td>
+                                <td className={`px-2 py-1 text-right ${b.avg_pnl >= 0 ? 'text-success' : 'text-destructive'}`}>
+                                  {formatUsd(b.avg_pnl, { signed: true, digits: 2 })}
+                                </td>
+                                <td className={`px-2 py-1 text-right font-semibold ${b.net_pnl >= 0 ? 'text-success' : 'text-destructive'}`}>
+                                  {formatUsd(b.net_pnl, { signed: true, digits: 2 })}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </CollapsibleSection>
+            )}
             <CollapsibleSection id="workbench.backtest.equity" title={t('backtest.equityCurve')} defaultOpen>
               <EquityCurveChart points={run.equity_curve || []} height={260} />
             </CollapsibleSection>
@@ -391,6 +553,11 @@ export function BacktestPane() {
                 sharpe={monteCarlo.sharpe_distribution}
                 maxDrawdown={monteCarlo.max_drawdown_distribution}
                 iterations={monteCarlo.iterations}
+                riskOfRuin20Pct={monteCarlo.risk_of_ruin_20_pct}
+                riskOfRuin30Pct={monteCarlo.risk_of_ruin_30_pct}
+                riskOfRuin50Pct={monteCarlo.risk_of_ruin_50_pct}
+                costStress2xReturnPct={monteCarlo.cost_stress_2x_return_pct}
+                costStress2xProfitFactor={monteCarlo.cost_stress_2x_profit_factor}
               />
             ) : (
               <div className="p-8 text-center text-xs text-muted-foreground bg-background/40 rounded-lg">
@@ -448,6 +615,9 @@ export function BacktestPane() {
                         {t('backtest.colQty')}
                       </th>
                       <th className="px-2 py-1.5 text-right text-foreground uppercase text-[10px] font-semibold whitespace-nowrap">
+                        {t('backtest.colMaeMfe')}
+                      </th>
+                      <th className="px-2 py-1.5 text-right text-foreground uppercase text-[10px] font-semibold whitespace-nowrap">
                         {t('backtest.colProfit')}
                       </th>
                       <th className="px-2 py-1.5 text-left text-foreground uppercase text-[10px] font-semibold whitespace-nowrap">
@@ -500,6 +670,22 @@ export function BacktestPane() {
                               <div className="text-[10px] text-amber-500 font-mono">
                                 {trade.leverage}x
                               </div>
+                            )}
+                          </td>
+                          <td className="px-2 py-1.5 font-mono text-right whitespace-nowrap">
+                            {typeof trade.mae_pct === 'number' || typeof trade.mfe_pct === 'number' ? (
+                              <div>
+                                <span className="text-destructive">-{formatNumber(trade.mae_pct || 0, { digits: 2 })}%</span>
+                                <span className="text-muted-foreground"> / </span>
+                                <span className="text-success">+{formatNumber(trade.mfe_pct || 0, { digits: 2 })}%</span>
+                                {typeof trade.margin_mae_pct === 'number' && trade.margin_mae_pct > 0 && typeof trade.leverage === 'number' && trade.leverage > 1 && (
+                                  <div className="text-[10px] text-amber-500">
+                                    ROE -{formatNumber(trade.margin_mae_pct, { digits: 1 })}%
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              '—'
                             )}
                           </td>
                           <td className="px-2 py-1.5 font-mono text-right whitespace-nowrap">

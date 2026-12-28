@@ -100,9 +100,51 @@ type BacktestRunResponse struct {
 	TotalFeesPaid    float64    `json:"total_fees_paid"`
 	TotalFundingPaid float64    `json:"total_funding_paid"`
 	Liquidations     int        `json:"liquidations"`
-	StartedAt        *time.Time `json:"started_at,omitempty"`
-	FinishedAt       *time.Time `json:"finished_at,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
+	// Phase 1 Institutional Risk, Overfitting & Forensics (populated from MetricsJSON)
+	InstitutionalMetrics *InstitutionalMetricsDTO `json:"institutional_metrics,omitempty"`
+	StartedAt            *time.Time               `json:"started_at,omitempty"`
+	FinishedAt           *time.Time               `json:"finished_at,omitempty"`
+	CreatedAt            time.Time                `json:"created_at"`
+}
+
+// InstitutionalMetricsDTO carries Phase 1 leverage-aware MtM, risk-adjusted,
+// overfitting, benchmark, and attribution metrics alongside BacktestRunResponse.
+type InstitutionalMetricsDTO struct {
+	ClosedMaxDrawdownPct    float64                              `json:"closed_max_drawdown_pct"`
+	MtMMaxDrawdownPct       float64                              `json:"mtm_max_drawdown_pct"`
+	WickMaxDrawdownPct      float64                              `json:"wick_max_drawdown_pct"`
+	WorstMarginMAEPct       float64                              `json:"worst_margin_mae_pct"`
+	MaxDrawdownDurationHrs  float64                              `json:"max_drawdown_duration_hours"`
+	UlcerIndex              float64                              `json:"ulcer_index"`
+	CalendarSharpe          float64                              `json:"calendar_sharpe"`
+	SortinoRatio            float64                              `json:"sortino_ratio"`
+	CalmarRatio             float64                              `json:"calmar_ratio"`
+	OmegaRatio              float64                              `json:"omega_ratio"`
+	RecoveryFactor          float64                              `json:"recovery_factor"`
+	Skewness                float64                              `json:"skewness"`
+	Kurtosis                float64                              `json:"kurtosis"`
+	TailRatio               float64                              `json:"tail_ratio"`
+	VaR95Pct                float64                              `json:"var_95_pct"`
+	CVaR95Pct               float64                              `json:"cvar_95_pct"`
+	PSR                     float64                              `json:"psr"`
+	DSR                     float64                              `json:"dsr"`
+	NumTrials               int                                  `json:"num_trials"`
+	ClosedTradesCount       int                                  `json:"closed_trades_count"`
+	OpenAtEndCount          int                                  `json:"open_at_end_count"`
+	GrossReturnPct          float64                              `json:"gross_return_pct"`
+	GrossWinRatePct         float64                              `json:"gross_win_rate_pct"`
+	GrossExpectancyUSD      float64                              `json:"gross_expectancy_usd"`
+	NetExpectancyUSD        float64                              `json:"net_expectancy_usd"`
+	CostToEdgeRatio         float64                              `json:"cost_to_edge_ratio"`
+	BenchmarkReturnPct      float64                              `json:"benchmark_return_pct"`
+	BenchmarkMaxDrawdownPct float64                              `json:"benchmark_max_drawdown_pct"`
+	ExcessReturnPct         float64                              `json:"excess_return_pct"`
+	Beta                    float64                              `json:"beta"`
+	AlphaAnnualizedPct      float64                              `json:"alpha_annualized_pct"`
+	InformationRatio        float64                              `json:"information_ratio"`
+	ExitBreakdown           []metrics_provider.AttributionBucket `json:"exit_breakdown,omitempty"`
+	SessionBreakdown        []metrics_provider.AttributionBucket `json:"session_breakdown,omitempty"`
+	MAEMFE                  metrics_provider.MAEMFEStats         `json:"mae_mfe"`
 }
 
 func ToRunResponse(run entities.BacktestRun, includeTradeLog bool) BacktestRunResponse {
@@ -150,6 +192,43 @@ func ToRunResponse(run entities.BacktestRun, includeTradeLog bool) BacktestRunRe
 		if err := json.Unmarshal(run.MetricsJSON, &m); err == nil {
 			if m.EquityCurve != nil {
 				res.EquityCurve = m.EquityCurve
+			}
+			res.InstitutionalMetrics = &InstitutionalMetricsDTO{
+				ClosedMaxDrawdownPct:    m.ClosedMaxDrawdownPct,
+				MtMMaxDrawdownPct:       m.MtMMaxDrawdownPct,
+				WickMaxDrawdownPct:      m.WickMaxDrawdownPct,
+				WorstMarginMAEPct:       m.WorstMarginMAEPct,
+				MaxDrawdownDurationHrs:  m.MaxDrawdownDuration.Hours(),
+				UlcerIndex:              m.UlcerIndex,
+				CalendarSharpe:          m.CalendarSharpe,
+				SortinoRatio:            m.SortinoRatio,
+				CalmarRatio:             m.CalmarRatio,
+				OmegaRatio:              m.OmegaRatio,
+				RecoveryFactor:          m.RecoveryFactor,
+				Skewness:                m.Skewness,
+				Kurtosis:                m.Kurtosis,
+				TailRatio:               m.TailRatio,
+				VaR95Pct:                m.VaR95Pct,
+				CVaR95Pct:               m.CVaR95Pct,
+				PSR:                     m.PSR,
+				DSR:                     m.DSR,
+				NumTrials:               m.NumTrials,
+				ClosedTradesCount:       m.ClosedTradesCount,
+				OpenAtEndCount:          m.OpenAtEndCount,
+				GrossReturnPct:          m.GrossReturnPct,
+				GrossWinRatePct:         m.GrossWinRatePct,
+				GrossExpectancyUSD:      m.GrossExpectancyUSD,
+				NetExpectancyUSD:        m.NetExpectancyUSD,
+				CostToEdgeRatio:         m.CostToEdgeRatio,
+				BenchmarkReturnPct:      m.BenchmarkReturnPct,
+				BenchmarkMaxDrawdownPct: m.BenchmarkMaxDrawdownPct,
+				ExcessReturnPct:         m.ExcessReturnPct,
+				Beta:                    m.Beta,
+				AlphaAnnualizedPct:      m.AlphaAnnualizedPct,
+				InformationRatio:        m.InformationRatio,
+				ExitBreakdown:           m.ExitBreakdown,
+				SessionBreakdown:        m.SessionBreakdown,
+				MAEMFE:                  m.MAEMFE,
 			}
 		}
 	}

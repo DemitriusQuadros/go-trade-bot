@@ -589,6 +589,31 @@ func summarizeBacktestForModel(run entities.BacktestRun) string {
 	fmt.Fprintf(&b, "backtest_id=%d strategy_id=%d\nsymbol=%s market_type=%s leverage=%d margin_type=%s\nsharpe=%.4f max_drawdown_pct=%.2f win_rate_pct=%.2f profit_factor=%s total_trades=%d total_return_pct=%.2f passed=%v initial_capital=%.2f liquidations=%d total_funding_paid=%.4f total_fees_paid=%.4f\n",
 		run.ID, run.StrategyID, run.Symbol, run.MarketType, run.Leverage, run.MarginType, run.Sharpe, run.MaxDrawdownPct, run.WinRatePct, formatProfitFactorForModel(run.ProfitFactor), run.TotalTrades, run.TotalReturnPct, run.Passed, run.InitialCapital, run.Liquidations, run.TotalFundingPaid, run.TotalFeesPaid)
 
+	if len(run.MetricsJSON) > 0 {
+		var m metrics_provider.BacktestMetrics
+		if err := json.Unmarshal(run.MetricsJSON, &m); err == nil {
+			fmt.Fprintf(&b, "institutional: mtm_dd=%.2f%% wick_dd=%.2f%% closed_dd=%.2f%% worst_margin_mae=%.2f%% sortino=%.2f calmar=%.2f omega=%.2f cvar95=%.2f%% psr=%.2f dsr=%.2f gross_wr=%.1f%% net_expectancy=$%.2f benchmark_ret=%.2f%% excess_ret=%.2f%% beta=%.2f alpha_ann=%.2f%% closed_trades=%d open_at_end=%d\n",
+				m.MtMMaxDrawdownPct, m.WickMaxDrawdownPct, m.ClosedMaxDrawdownPct, m.WorstMarginMAEPct,
+				m.SortinoRatio, m.CalmarRatio, m.OmegaRatio, m.CVaR95Pct, m.PSR, m.DSR,
+				m.GrossWinRatePct, m.NetExpectancyUSD, m.BenchmarkReturnPct, m.ExcessReturnPct,
+				m.Beta, m.AlphaAnnualizedPct, m.ClosedTradesCount, m.OpenAtEndCount)
+			if len(m.ExitBreakdown) > 0 {
+				parts := make([]string, 0, len(m.ExitBreakdown))
+				for _, eb := range m.ExitBreakdown {
+					parts = append(parts, fmt.Sprintf("%s(n=%d,wr=%.0f%%,net=$%.2f)", eb.Key, eb.Trades, eb.WinRatePct, eb.NetPnL))
+				}
+				fmt.Fprintf(&b, "exit_breakdown: %s\n", strings.Join(parts, ", "))
+			}
+			if len(m.SessionBreakdown) > 0 {
+				parts := make([]string, 0, len(m.SessionBreakdown))
+				for _, sb := range m.SessionBreakdown {
+					parts = append(parts, fmt.Sprintf("%s(n=%d,wr=%.0f%%,net=$%.2f)", sb.Key, sb.Trades, sb.WinRatePct, sb.NetPnL))
+				}
+				fmt.Fprintf(&b, "session_breakdown: %s\n", strings.Join(parts, ", "))
+			}
+		}
+	}
+
 	var trades []metrics_provider.TradeLogEntry
 	if len(run.TradeLogJSON) > 0 {
 		_ = json.Unmarshal(run.TradeLogJSON, &trades)

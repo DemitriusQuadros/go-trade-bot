@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"go-trade-bot/app/entities"
 	"go-trade-bot/app/usecase/agent/deploygate"
 	backtestusecase "go-trade-bot/app/usecase/backtest"
+	"go-trade-bot/internal/metrics_provider"
 )
 
 // WalkForwardRunner is the slice of app/usecase/backtest the gate needs.
@@ -192,6 +194,9 @@ func (g *GateRunner) Run(ctx context.Context, target entities.Strategy, candidat
 		MaxDrawdownRatio: cfg.MaxDrawdownRatio,
 		MinProfitFactor:  cfg.MinProfitFactor,
 		MinTrades:        cfg.MinTrades,
+		MinPSR:           cfg.MinPSR,
+		MaxMarginMAEPct:  cfg.MaxMarginMAEPct,
+		MinCalmar:        cfg.MinCalmar,
 	})
 	out.Result.BaselineRunID = baselineRun.ID
 	out.Result.CandidateRunID = candidateRun.ID
@@ -202,14 +207,25 @@ func (g *GateRunner) Run(ctx context.Context, target entities.Strategy, candidat
 // stores a +Inf profit factor as math.MaxFloat64; map it back to +Inf.
 func metricsFromRun(r entities.BacktestRun) deploygate.Metrics {
 	pf := r.ProfitFactor
-	if pf >= math.MaxFloat64/2 {
+	if pf >= math.MaxFloat64/2 || pf >= 1e15 {
 		pf = math.Inf(1)
 	}
-	return deploygate.Metrics{
+	out := deploygate.Metrics{
 		Sharpe:         r.Sharpe,
 		MaxDrawdownPct: r.MaxDrawdownPct,
 		ProfitFactor:   pf,
 		TotalReturnPct: r.TotalReturnPct,
 		Trades:         r.TotalTrades,
 	}
+	if len(r.MetricsJSON) > 0 {
+		var bm metrics_provider.BacktestMetrics
+		if err := json.Unmarshal(r.MetricsJSON, &bm); err == nil {
+			out.ClosedTrades = bm.ClosedTradesCount
+			out.OpenAtEndTrades = bm.OpenAtEndCount
+			out.PSR = bm.PSR
+			out.WorstMarginMAEPct = bm.WorstMarginMAEPct
+			out.Calmar = bm.CalmarRatio
+		}
+	}
+	return out
 }

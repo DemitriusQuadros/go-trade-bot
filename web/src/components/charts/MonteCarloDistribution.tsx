@@ -8,6 +8,11 @@ interface MonteCarloDistributionProps {
   sharpe: MonteCarloDistributionStats;
   maxDrawdown: MonteCarloDistributionStats;
   iterations: number;
+  riskOfRuin20Pct?: number;
+  riskOfRuin30Pct?: number;
+  riskOfRuin50Pct?: number;
+  costStress2xReturnPct?: number;
+  costStress2xProfitFactor?: number;
 }
 
 // Was built against a histogram (bin/count) shape the backend has never
@@ -20,8 +25,22 @@ interface MonteCarloDistributionProps {
 // and Mean - is what this data can actually support, and it's a more
 // standard way to show a percentile spread than a fabricated histogram
 // would have been anyway.
-export function MonteCarloDistribution({ totalReturn, sharpe, maxDrawdown, iterations }: MonteCarloDistributionProps) {
+export function MonteCarloDistribution({
+  totalReturn,
+  sharpe,
+  maxDrawdown,
+  iterations,
+  riskOfRuin20Pct,
+  riskOfRuin30Pct,
+  riskOfRuin50Pct,
+  costStress2xReturnPct,
+  costStress2xProfitFactor,
+}: MonteCarloDistributionProps) {
   const t = useT();
+  const hasStress =
+    typeof riskOfRuin20Pct === 'number' ||
+    typeof costStress2xReturnPct === 'number';
+
   return (
     <div className="w-full flex flex-col gap-5 font-mono">
       <div className="text-[11px] text-muted-foreground">
@@ -30,6 +49,37 @@ export function MonteCarloDistribution({ totalReturn, sharpe, maxDrawdown, itera
       <RangeMetric label={t('charts.totalReturn')} unit="%" stats={totalReturn} invert={false} />
       <RangeMetric label={t('charts.sharpeRatio')} unit="" stats={sharpe} invert={false} />
       <RangeMetric label={t('charts.maxDrawdown')} unit="%" stats={maxDrawdown} invert />
+      {hasStress && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-border/50 text-xs">
+          <div>
+            <span className="text-[10px] uppercase text-muted-foreground block">{t('charts.mcRor20')}</span>
+            <span className={`font-bold ${(riskOfRuin20Pct || 0) > 10 ? 'text-destructive' : 'text-foreground'}`}>
+              {formatNumber(riskOfRuin20Pct || 0, { digits: 1 })}%
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase text-muted-foreground block">{t('charts.mcRor30')}</span>
+            <span className={`font-bold ${(riskOfRuin30Pct || 0) > 5 ? 'text-destructive' : 'text-foreground'}`}>
+              {formatNumber(riskOfRuin30Pct || 0, { digits: 1 })}%
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase text-muted-foreground block">{t('charts.mcRor50')}</span>
+            <span className={`font-bold ${(riskOfRuin50Pct || 0) > 1 ? 'text-destructive' : 'text-foreground'}`}>
+              {formatNumber(riskOfRuin50Pct || 0, { digits: 1 })}%
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] uppercase text-muted-foreground block">{t('charts.mcCostStress2x')}</span>
+            <span className={`font-bold ${(costStress2xReturnPct || 0) >= 0 ? 'text-success' : 'text-destructive'}`}>
+              {formatNumber(costStress2xReturnPct || 0, { digits: 2 })}%{' '}
+              <span className="text-[10px] font-normal text-muted-foreground">
+                (PF {formatNumber(costStress2xProfitFactor || 0, { digits: 2 })})
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
