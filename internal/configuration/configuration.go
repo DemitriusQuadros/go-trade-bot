@@ -3,6 +3,7 @@ package configuration
 import (
 	"log"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -159,12 +160,25 @@ type DryRunConfig struct {
 
 // RiskConfig holds the platform-wide (account level) protections. They are
 // enforced by the engine across ALL strategies of the same effective mode, so
-// no script can bypass or tune them. Zero disables a limit.
+// no script can bypass or tune them. Zero/false/empty disables a limit.
 type RiskConfig struct {
-	// MaxAccountDailyLossUSD: once the realized PnL of every strategy running
-	// in the same mode since 00:00 UTC reaches -limit, no strategy opens new
+	// MaxAccountDailyLossUSD: once the PnL of every strategy running in the
+	// same mode since 00:00 UTC reaches -limit, no strategy opens new
 	// positions until the next UTC day. Exits are never blocked.
 	MaxAccountDailyLossUSD float64
+	// IncludeUnrealizedInDailyLoss: when true, adds current open unrealized
+	// MtM PnL across all open positions of the same mode to the daily loss
+	// circuit breaker (so live/dryrun MtM drawdowns halt new entries too).
+	IncludeUnrealizedInDailyLoss bool
+	// MaxConcurrentPositions: caps total open positions across all strategies
+	// of the same mode. 0 = unlimited.
+	MaxConcurrentPositions int
+	// PreventDuplicateSymbol: when true, blocks opening a position on a symbol
+	// if any strategy of the same mode already holds an open position on it.
+	PreventDuplicateSymbol bool
+	// BlockedUTCHours: UTC hours (0..23) where new entries are blocked across
+	// all strategies (e.g. [18,19,20,21,22,23]). Exits are never blocked.
+	BlockedUTCHours []int
 }
 
 type Broker struct {
@@ -295,6 +309,13 @@ func NewConfiguration() *Configuration {
 	if maxAccountDailyLossUSD < 0 {
 		maxAccountDailyLossUSD = 0
 	}
+	includeUnrealizedDailyLoss := viper.GetBool("RISK.INCLUDE_UNREALIZED_IN_DAILY_LOSS")
+	maxConcurrentPositions := viper.GetInt("RISK.MAX_CONCURRENT_POSITIONS")
+	if maxConcurrentPositions < 0 {
+		maxConcurrentPositions = 0
+	}
+	preventDuplicateSymbol := viper.GetBool("RISK.PREVENT_DUPLICATE_SYMBOL")
+	blockedUTCHours := loadIntSlice("RISK.BLOCKED_UTC_HOURS", 0, 23)
 	dryRunFeePct := viper.GetFloat64("DRY_RUN.FEE_PCT")
 	if dryRunFeePct == 0 {
 		dryRunFeePct = 0.1
@@ -393,7 +414,11 @@ func NewConfiguration() *Configuration {
 			FillDelay:   dryRunFillDelay,
 		},
 		Risk: RiskConfig{
-			MaxAccountDailyLossUSD: maxAccountDailyLossUSD,
+			MaxAccountDailyLossUSD:       maxAccountDailyLossUSD,
+			IncludeUnrealizedInDailyLoss: includeUnrealizedDailyLoss,
+			MaxConcurrentPositions:       maxConcurrentPositions,
+			PreventDuplicateSymbol:       preventDuplicateSymbol,
+			BlockedUTCHours:              blockedUTCHours,
 		},
 		Console: ConsoleConfig{
 			MetricsEnabled: consoleMetricsEnabled,
@@ -467,6 +492,44 @@ func loadAuth() AuthConfig {
 		BootstrapAdminUsername: strings.TrimSpace(viper.GetString("AUTH.BOOTSTRAP_ADMIN_USERNAME")),
 		BootstrapAdminPassword: viper.GetString("AUTH.BOOTSTRAP_ADMIN_PASSWORD"),
 	}
+}
+
+func loadIntSlice(key string, minVal, maxVal int) []int {
+	var raw []int
+	switch v := viper.Get(key).(type) {
+	case []any:
+		for _, item := range v {
+			switch n := item.(type) {
+			case int:
+				raw = append(raw, n)
+			case int64:
+				raw = append(raw, int(n))
+			case float64:
+				raw = append(raw, int(n))
+			case string:
+				if parsed, err := strconv.Atoi(strings.TrimSpace(n)); err == nil {
+					raw = append(raw, parsed)
+				}
+			}
+		}
+	case []int:
+		raw = append(raw, v...)
+	case string:
+		for _, part := range strings.Split(v, ",") {
+			if parsed, err := strconv.Atoi(strings.TrimSpace(part)); err == nil {
+				raw = append(raw, parsed)
+			}
+		}
+	}
+	seen := make(map[int]bool, len(raw))
+	out := make([]int, 0, len(raw))
+	for _, n := range raw {
+		if n >= minVal && n <= maxVal && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func setupViper() error {

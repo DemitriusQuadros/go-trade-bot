@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
+  BarChart3,
   Cpu,
   History,
   TrendingUp,
@@ -69,6 +70,7 @@ export function MiniSidebar() {
         <NavItem to="/activity" icon={<Activity className="w-5 h-5" />} label={t('nav.activity')} expanded={expanded} />
 
         <GroupLabel expanded={expanded}>{t('nav.groupAnalyze')}</GroupLabel>
+        <NavItem to="/analytics" icon={<BarChart3 className="w-5 h-5" />} label={t('nav.portfolioAnalytics')} expanded={expanded} />
         <NavItem
           to="/backtest"
           icon={<History className="w-5 h-5" />}

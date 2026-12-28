@@ -58,6 +58,12 @@ import { ScriptVersion,
   UpdateMeRequest,
   User,
   UserCreateRequest,
+  PortfolioReportFilter,
+  PerformanceByModeReport,
+  LeaderboardReport,
+  FeeSummaryReport,
+  CorrelationReport,
+  AgentCostReport,
   UserUpdateRequest,
 } from './types';
 import { getLocale, tr, type MessageKey } from '@/i18n';
@@ -491,6 +497,18 @@ export const api = {
   resetUserPassword: (id: number, password: string) =>
     api.post<void>(`/users/${id}/reset-password`, { password }),
   deleteUser: (id: number) => api.delete<void>(`/users/${id}`),
+
+  // --- Cross-Strategy Portfolio Reports (/api/reports/*) -------------------
+  getPerformanceReport: (filter: PortfolioReportFilter = {}, opts?: { signal?: AbortSignal }) =>
+    api.get<PerformanceByModeReport>(`/reports/performance${buildQuery({ ...filter })}`, opts),
+  getLeaderboardReport: (filter: PortfolioReportFilter = {}, opts?: { signal?: AbortSignal }) =>
+    api.get<LeaderboardReport>(`/reports/leaderboard${buildQuery({ ...filter })}`, opts),
+  getFeeSummaryReport: (filter: PortfolioReportFilter = {}, opts?: { signal?: AbortSignal }) =>
+    api.get<FeeSummaryReport>(`/reports/fees${buildQuery({ ...filter })}`, opts),
+  getCorrelationReport: (filter: PortfolioReportFilter = {}, opts?: { signal?: AbortSignal }) =>
+    api.get<CorrelationReport>(`/reports/correlation${buildQuery({ ...filter })}`, opts),
+  getAgentCostReport: (filter: PortfolioReportFilter = {}, opts?: { signal?: AbortSignal }) =>
+    api.get<AgentCostReport>(`/reports/agent-costs${buildQuery({ ...filter })}`, opts),
 };
 
 // True when a JSON error body carries `flag: true` (e.g. setup_required).

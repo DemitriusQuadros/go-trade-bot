@@ -1132,6 +1132,133 @@ export interface DeployGateConfig {
   timeframe: string; // "" = the strategy's own cycle-derived timeframe
 }
 
+// --- Cross-Strategy Live & Dry-Run Portfolio Reports (/api/reports/*) ------
+export interface PortfolioReportFilter {
+  days?: number;
+  mode?: '' | 'dryrun' | 'paper' | 'live';
+  strategy_id?: number;
+  symbol?: string;
+}
+
+export interface ModePerformance {
+  mode: string;
+  trades: number;
+  net_pnl: number;
+  gross_pnl: number;
+  total_fees: number;
+  total_funding: number;
+  avg_slippage_bps: number;
+  win_rate_pct: number;
+  gross_win_rate_pct: number;
+  profit_factor: number;
+  sharpe: number;
+  calendar_sharpe: number;
+  sortino: number;
+  calmar: number;
+  max_drawdown_pct: number;
+  cvar_95_pct: number;
+  psr: number;
+  net_expectancy_usd: number;
+  gross_expectancy_usd: number;
+  cost_to_edge_ratio: number;
+  worst_margin_mae_pct: number;
+  mae_mfe: MAEMFEStats;
+  exit_breakdown?: AttributionBucket[];
+  session_breakdown?: AttributionBucket[];
+}
+
+export interface PerformanceByModeReport {
+  from: string;
+  to: string;
+  overall: ModePerformance;
+  by_mode: ModePerformance[];
+}
+
+export interface LeaderboardEntry {
+  strategy_id: number;
+  strategy_name: string;
+  mode: string;
+  trades: number;
+  net_pnl: number;
+  gross_pnl: number;
+  total_fees: number;
+  total_funding: number;
+  avg_slippage_bps: number;
+  win_rate_pct: number;
+  gross_win_rate_pct: number;
+  profit_factor: number;
+  sharpe: number;
+  sortino: number;
+  max_drawdown_pct: number;
+  net_expectancy_usd: number;
+  worst_margin_mae_pct: number;
+}
+
+export interface LeaderboardReport {
+  from: string;
+  to: string;
+  entries: LeaderboardEntry[];
+}
+
+export interface FeeBreakdownRow {
+  key: string;
+  trades: number;
+  gross_pnl: number;
+  total_fees: number;
+  total_funding: number;
+  net_pnl: number;
+  avg_slippage_bps: number;
+}
+
+export interface FeeSummaryReport {
+  from: string;
+  to: string;
+  trades: number;
+  total_fees: number;
+  total_funding: number;
+  total_gross_pnl: number;
+  total_net_pnl: number;
+  avg_slippage_bps: number;
+  by_mode: FeeBreakdownRow[];
+  by_strategy: FeeBreakdownRow[];
+  by_symbol: FeeBreakdownRow[];
+}
+
+export interface CorrelationPair {
+  strategy_a_id: number;
+  strategy_a_name: string;
+  strategy_b_id: number;
+  strategy_b_name: string;
+  correlation: number;
+  shared_days: number;
+  high_overlap: boolean;
+}
+
+export interface CorrelationReport {
+  from: string;
+  to: string;
+  pairs: CorrelationPair[];
+}
+
+export interface AgentCostRow {
+  agent_id: number;
+  agent_name: string;
+  runs: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+}
+
+export interface AgentCostReport {
+  from: string;
+  to: string;
+  total_runs: number;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_cost_usd: number;
+  agents: AgentCostRow[];
+}
+
 // --- Auth & users (auth-01 §1, §2, §4, §5) ---------------------------------
 
 export type UserRole = 'admin' | 'friend' | 'viewer';

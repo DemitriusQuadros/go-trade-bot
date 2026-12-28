@@ -8,6 +8,7 @@ import (
 	"go-trade-bot/app/entities"
 	agentplatform "go-trade-bot/app/usecase/agentplatform"
 	candledata "go-trade-bot/app/usecase/candledata"
+	reportuc "go-trade-bot/app/usecase/report"
 	scriptuc "go-trade-bot/app/usecase/script"
 	"go-trade-bot/internal/exchange"
 )
@@ -95,4 +96,14 @@ type AgentManager interface {
 // them by id. Results never include the URL or secret.
 type WebhookTargetReader interface {
 	ListWebhookTargets(ctx context.Context) ([]entities.WebhookTarget, error)
+}
+
+// PerformanceReportReader is the read-only slice of app/usecase/report.UseCase
+// backing the single get_performance_report MCP tool.
+type PerformanceReportReader interface {
+	PerformanceByMode(ctx context.Context, filter reportuc.Filter) (reportuc.PerformanceByModeReport, error)
+	Leaderboard(ctx context.Context, filter reportuc.Filter) (reportuc.LeaderboardReport, error)
+	FeeSummary(ctx context.Context, filter reportuc.Filter) (reportuc.FeeSummaryReport, error)
+	CorrelationMatrix(ctx context.Context, filter reportuc.Filter) (reportuc.CorrelationReport, error)
+	AgentCostSummary(ctx context.Context, filter reportuc.Filter) (reportuc.AgentCostReport, error)
 }

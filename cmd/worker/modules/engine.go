@@ -43,7 +43,13 @@ var EngineModule = fx.Module("engine",
 )
 
 func riskLimits(cfg *configuration.Configuration) engine.RiskLimits {
-	return engine.RiskLimits{MaxAccountDailyLossUSD: cfg.Risk.MaxAccountDailyLossUSD}
+	return engine.RiskLimits{
+		MaxAccountDailyLossUSD:       cfg.Risk.MaxAccountDailyLossUSD,
+		IncludeUnrealizedInDailyLoss: cfg.Risk.IncludeUnrealizedInDailyLoss,
+		MaxConcurrentPositions:       cfg.Risk.MaxConcurrentPositions,
+		PreventDuplicateSymbol:       cfg.Risk.PreventDuplicateSymbol,
+		BlockedUTCHours:              cfg.Risk.BlockedUTCHours,
+	}
 }
 
 // DryRunEngine is the worker's simulated execution stack for effective

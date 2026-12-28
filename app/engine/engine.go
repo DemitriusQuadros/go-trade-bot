@@ -138,6 +138,14 @@ func (e *Engine) Run(ctx context.Context, strategy strategies.Strategy, dbStrate
 	// the level intra-candle doesn't count - the exit is a market order at
 	// the price actually observed.
 	if strategyCtx.Position != nil {
+		// Record running live/dryrun intra-trade MAE/MFE on the open order
+		// (best-effort; never blocks exit evaluation).
+		if mode != strategies.ModeBacktest && len(strategyCtx.Candles) > 0 {
+			if updater, ok := e.SignalUseCase.(openExcursionUpdater); ok {
+				lastC := strategyCtx.Candles[len(strategyCtx.Candles)-1]
+				_ = updater.UpdateOpenExcursion(symbol, dbStrategy.ID, lastC.High, lastC.Low, strategyCtx.Price)
+			}
+		}
 		tp := e.takeProfitPrice(symbol, dbStrategy.ID)
 		isShort := strings.EqualFold(strategyCtx.Position.Side, "short")
 		if (!isShort && tp > 0 && strategyCtx.Price >= tp) || (isShort && tp > 0 && strategyCtx.Price <= tp) {

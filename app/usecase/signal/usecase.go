@@ -333,6 +333,17 @@ func (s SignalUseCase) executeEntrySignal(e EntrySignal, side entities.PositionS
 		}
 	}
 
+	// Capture TCA decision price and signed adverse entry slippage (bps).
+	decisionPrice := float64(e.EntryPrice)
+	var slippageBps float64
+	if decisionPrice > 0 && fillPrice > 0 {
+		if side == entities.PositionSideShort {
+			slippageBps = (decisionPrice - fillPrice) / decisionPrice * 10000.0
+		} else {
+			slippageBps = (fillPrice - decisionPrice) / decisionPrice * 10000.0
+		}
+	}
+
 	signal := entities.Signal{
 		Symbol:       e.Symbol,
 		Status:       entities.Open,
@@ -343,25 +354,27 @@ func (s SignalUseCase) executeEntrySignal(e EntrySignal, side entities.PositionS
 		UpdatedAt:    filledAt,
 		Orders: []entities.Order{
 			{
-				BrokerOrderID:      result.BrokerOrderID,
-				StopLossOrderID:    stopLossOrderID,
-				StopLossPrice:      slPrice,
-				TakeProfitPrice:    tpPrice,
-				EntryPrice:         float32(fillPrice),
-				ExitPrice:          0,
-				Quantity:           float32(filledQty),
-				InvestedAmount:     initialMargin,
-				InitialMargin:      initialMargin,
-				MarginType:         e.MarginType,
-				EntryFee:           entryFee,
-				ExitFee:            0,
-				Leverage:           float32(leverage),
-				LiquidationPrice:   float32(liqPrice),
-				PositionSide:       side,
-				ExecutedQty:        float32(filledQty),
-				IsClosing:          false,
-				CreatedAt:          filledAt,
-				UpdatedAt:          filledAt,
+				BrokerOrderID:    result.BrokerOrderID,
+				StopLossOrderID:  stopLossOrderID,
+				StopLossPrice:    slPrice,
+				TakeProfitPrice:  tpPrice,
+				EntryPrice:       float32(fillPrice),
+				DecisionPrice:    float32(decisionPrice),
+				SlippageBps:      float32(slippageBps),
+				ExitPrice:        0,
+				Quantity:         float32(filledQty),
+				InvestedAmount:   initialMargin,
+				InitialMargin:    initialMargin,
+				MarginType:       e.MarginType,
+				EntryFee:         entryFee,
+				ExitFee:          0,
+				Leverage:         float32(leverage),
+				LiquidationPrice: float32(liqPrice),
+				PositionSide:     side,
+				ExecutedQty:      float32(filledQty),
+				IsClosing:        false,
+				CreatedAt:        filledAt,
+				UpdatedAt:        filledAt,
 			},
 		},
 	}
@@ -863,6 +876,125 @@ func (s SignalUseCase) AccountRealizedPnL(mode string, from, to time.Time) (floa
 		}
 	}
 	return total, nil
+}
+
+type openByModeLister interface {
+	ListOpenByMode(ctx context.Context, mode string) ([]entities.Signal, error)
+}
+
+// OpenPositionsByMode returns every currently open signal opened under mode
+// ("dryrun", "paper", "live"). Backs global concurrency, anti-duplicate
+// symbol, and unrealized MtM circuit breakers.
+func (s SignalUseCase) OpenPositionsByMode(mode string) ([]entities.Signal, error) {
+	lister, ok := s.Repository.(openByModeLister)
+	if !ok {
+		return nil, fmt.Errorf("signal repository cannot list open positions by mode")
+	}
+	return lister.ListOpenByMode(context.Background(), mode)
+}
+
+type orderExcursionUpdater interface {
+	UpdateOrderExcursion(orderID uint, maePct, mfePct, marginMAEPct, marginMFEPct float32) error
+}
+
+// UpdateOpenExcursion updates the running intra-trade MAE/MFE (unleveraged %
+// and leveraged margin ROE %) on an open live/dryrun order when candleHigh,
+// candleLow, or currentClose sets a new extreme. No-op when flat or unchanged.
+func (s SignalUseCase) UpdateOpenExcursion(symbol string, strategyID uint, candleHigh, candleLow, currentClose float64) error {
+	updater, ok := s.Repository.(orderExcursionUpdater)
+	if !ok {
+		return nil
+	}
+	openSig, err := s.Repository.GetOpenSignals(symbol, strategyID)
+	if err != nil || openSig.ID == 0 || len(openSig.Orders) == 0 {
+		return err
+	}
+	ord := openSig.Orders[0]
+	entry := float64(ord.EntryPrice)
+	if entry <= 0 {
+		return nil
+	}
+	isShort := openSig.PositionSide == entities.PositionSideShort || ord.PositionSide == entities.PositionSideShort
+
+	pWorst := candleLow
+	pBest := candleHigh
+	if isShort {
+		pWorst = candleHigh
+		pBest = candleLow
+	}
+	if pWorst <= 0 {
+		pWorst = currentClose
+	}
+	if pBest <= 0 {
+		pBest = currentClose
+	}
+	if pWorst <= 0 || pBest <= 0 {
+		return nil
+	}
+
+	var advPct, favPct float64
+	if !isShort {
+		if pWorst < entry {
+			advPct = (entry - pWorst) / entry * 100.0
+		}
+		if pBest > entry {
+			favPct = (pBest - entry) / entry * 100.0
+		}
+	} else {
+		if pWorst > entry {
+			advPct = (pWorst - entry) / entry * 100.0
+		}
+		if pBest < entry {
+			favPct = (entry - pBest) / entry * 100.0
+		}
+	}
+
+	qty := float64(ord.Quantity)
+	margin := float64(ord.InitialMargin)
+	if margin <= 0 {
+		margin = float64(ord.InvestedAmount)
+	}
+	if margin <= 0 {
+		lev := float64(ord.Leverage)
+		if lev < 1 {
+			lev = 1
+		}
+		margin = (entry * qty) / lev
+	}
+
+	var worstPnL, bestPnL float64
+	if !isShort {
+		worstPnL = (pWorst-entry)*qty - float64(ord.EntryFee) - float64(ord.AccumulatedFunding)
+		bestPnL = (pBest-entry)*qty - float64(ord.EntryFee) - float64(ord.AccumulatedFunding)
+	} else {
+		worstPnL = (entry-pWorst)*qty - float64(ord.EntryFee) - float64(ord.AccumulatedFunding)
+		bestPnL = (entry-pBest)*qty - float64(ord.EntryFee) - float64(ord.AccumulatedFunding)
+	}
+
+	var marginMAE, marginMFE float64
+	if margin > 0 {
+		if worstPnL < 0 {
+			marginMAE = (-worstPnL / margin) * 100.0
+			if ord.MarginType != entities.Cross && marginMAE > 100.0 {
+				marginMAE = 100.0
+			}
+		}
+		if bestPnL > 0 {
+			marginMFE = (bestPnL / margin) * 100.0
+		}
+	}
+
+	newMAE := math.Max(float64(ord.MAEPct), advPct)
+	newMFE := math.Max(float64(ord.MFEPct), favPct)
+	newMarginMAE := math.Max(float64(ord.MarginMAEPct), marginMAE)
+	newMarginMFE := math.Max(float64(ord.MarginMFEPct), marginMFE)
+
+	// Skip DB write when no new excursion extreme occurred.
+	if float32(newMAE) <= ord.MAEPct && float32(newMFE) <= ord.MFEPct &&
+		float32(newMarginMAE) <= ord.MarginMAEPct && float32(newMarginMFE) <= ord.MarginMFEPct {
+		return nil
+	}
+	return updater.UpdateOrderExcursion(ord.ID, float32(newMAE), float32(newMFE), float32(newMarginMAE), float32(newMarginMFE))
 }
 
 func (s SignalUseCase) GetOpenSignal(symbol string, strategyId uint) (entities.Signal, error) {

@@ -24,6 +24,7 @@ import {
   StrategyStatus,
   UserCreateRequest,
   UserUpdateRequest,
+  PortfolioReportFilter,
 } from '@/api/types';
 import { ChatContextKey, strategyIdOfKey } from '@/lib/chatTurn';
 import { planTurnCards } from '@/lib/toolRefs';
@@ -70,6 +71,11 @@ export const QUERY_KEYS = {
   deployGate: ['deployGate'],
   agentsKillSwitch: ['agentsKillSwitch'],
   users: ['users'],
+  portfolioPerformance: (filter: PortfolioReportFilter) => ['reports', 'performance', filter],
+  portfolioLeaderboard: (filter: PortfolioReportFilter) => ['reports', 'leaderboard', filter],
+  portfolioFees: (filter: PortfolioReportFilter) => ['reports', 'fees', filter],
+  portfolioCorrelation: (filter: PortfolioReportFilter) => ['reports', 'correlation', filter],
+  portfolioAgentCosts: (filter: PortfolioReportFilter) => ['reports', 'agentCosts', filter],
 };
 
 export function useAccount(mode?: string) {
@@ -842,5 +848,42 @@ export function useDeleteUser() {
   return useMutation({
     mutationFn: (id: number) => api.deleteUser(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: QUERY_KEYS.users }),
+  });
+}
+
+// --- Cross-Strategy Live & Dry-Run Portfolio Reports -----------------------
+
+export function usePerformanceReport(filter: PortfolioReportFilter) {
+  return useQuery({
+    queryKey: QUERY_KEYS.portfolioPerformance(filter),
+    queryFn: ({ signal }) => api.getPerformanceReport(filter, { signal }),
+  });
+}
+
+export function useLeaderboardReport(filter: PortfolioReportFilter) {
+  return useQuery({
+    queryKey: QUERY_KEYS.portfolioLeaderboard(filter),
+    queryFn: ({ signal }) => api.getLeaderboardReport(filter, { signal }),
+  });
+}
+
+export function useFeeSummaryReport(filter: PortfolioReportFilter) {
+  return useQuery({
+    queryKey: QUERY_KEYS.portfolioFees(filter),
+    queryFn: ({ signal }) => api.getFeeSummaryReport(filter, { signal }),
+  });
+}
+
+export function useCorrelationReport(filter: PortfolioReportFilter) {
+  return useQuery({
+    queryKey: QUERY_KEYS.portfolioCorrelation(filter),
+    queryFn: ({ signal }) => api.getCorrelationReport(filter, { signal }),
+  });
+}
+
+export function useAgentCostReport(filter: PortfolioReportFilter) {
+  return useQuery({
+    queryKey: QUERY_KEYS.portfolioAgentCosts(filter),
+    queryFn: ({ signal }) => api.getAgentCostReport(filter, { signal }),
   });
 }

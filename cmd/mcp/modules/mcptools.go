@@ -9,12 +9,14 @@ import (
 	candle_repo "go-trade-bot/app/repository/candle"
 	candledata_repo "go-trade-bot/app/repository/candledata"
 	settings_repo "go-trade-bot/app/repository/settings"
+	signal_repo "go-trade-bot/app/repository/signal"
 	strategy_repo "go-trade-bot/app/repository/strategy"
 	strategyscript "go-trade-bot/app/strategies/script"
 	accountusecase "go-trade-bot/app/usecase/account"
 	platformusecase "go-trade-bot/app/usecase/agentplatform"
 	backtestusecase "go-trade-bot/app/usecase/backtest"
 	candledatausecase "go-trade-bot/app/usecase/candledata"
+	reportusecase "go-trade-bot/app/usecase/report"
 	scriptusecase "go-trade-bot/app/usecase/script"
 	signalusecase "go-trade-bot/app/usecase/signal"
 	strategyusecase "go-trade-bot/app/usecase/strategy"
@@ -76,9 +78,10 @@ var MCPToolsModule = fx.Module("mcptools",
 				Webhooks:    ag,
 				WalkForward: bt,
 				Tasks:       bw,
-				Reports:     ag,
-				Backtests:   bt,
-				BaseURL:     cfg.APIBaseURL,
+				Reports:            ag,
+				Backtests:          bt,
+				PerformanceReports: reportusecase.NewUseCase(signal_repo.NewSignalRepository(db), agentplatform.NewGormRepository(db)),
+				BaseURL:            cfg.APIBaseURL,
 			}
 		},
 	),
